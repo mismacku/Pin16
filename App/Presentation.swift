@@ -1,9 +1,9 @@
 import Foundation
 import OBDCore
 
-/// How each field in the rules file is shown: its title, decimal places and place on the
-/// screen. A field the rules file gains later shows up without an entry here, under its
-/// own name, after the listed ones.
+/// How each field is shown: its title, decimal places and place on the Data tab. A field
+/// the rules file gains later shows up without an entry here, under its own name, after
+/// the listed ones.
 enum Presentation {
 
     struct Style {
@@ -37,6 +37,7 @@ enum Presentation {
         "cat_temp_1": Style(title: "Catalyst 1", decimals: 0),
         "cat_temp_2": Style(title: "Catalyst 2", decimals: 0),
         "battery": Style(title: "Battery", decimals: 2),
+        "baro": Style(title: "Barometer", decimals: 1),
         "runtime": Style(title: "Run time", decimals: 0),
         "cam_target_b1": Style(title: "Cam target, bank 1", decimals: 1),
         "cam_advance_b1": Style(title: "Cam advance, bank 1", decimals: 1),
@@ -48,7 +49,7 @@ enum Presentation {
         "speed", "rpm", "coolant", "atf_temp", "gear_bits", "gear_commanded", "lockup", "load",
         "throttle", "accel_pedal", "maf", "iat", "advance", "trim_b1", "trim_b2",
         "short_trim_b1", "short_trim_b2", "o2_voltage", "cat_temp_1", "cat_temp_2", "battery",
-        "runtime", "cam_target_b1", "cam_advance_b1", "cam_target_b2", "cam_advance_b2",
+        "baro", "runtime", "cam_target_b1", "cam_advance_b1", "cam_target_b2", "cam_advance_b2",
         "throttle_rel", "throttle_e", "accel_pedal_g", "iat_dup",
     ]
 

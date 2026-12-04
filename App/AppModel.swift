@@ -48,7 +48,7 @@ final class AppModel: ObservableObject {
 
     init() {
         do {
-            rules = try Rules.bundled()
+            rules = try Rules.bundled().addingStandardFields()
             rulesError = nil
         } catch {
             rules = Rules(fields: [])

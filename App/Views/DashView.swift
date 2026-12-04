@@ -1,0 +1,498 @@
+import OBDCore
+import SwiftUI
+import UIKit
+
+/// The driving screen: the six values watched most, large enough to read at a glance.
+///
+/// Upright it stacks them: engine speed, gear and lock-up, load, throttle, barometer.
+/// Turned sideways on a phone (a dash mount) it lays the same values out in three columns
+/// and hides the tab bar. Everything else the app decodes is on the Data tab.
+struct DashView: View {
+    @EnvironmentObject private var model: AppModel
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+
+    private var isSideways: Bool { verticalSizeClass == .compact }
+
+    var body: some View {
+        Group {
+            if isSideways {
+                sideways
+            } else {
+                upright
+            }
+        }
+        .background(Color(uiColor: .systemBackground).ignoresSafeArea())
+        .toolbar(isSideways ? .hidden : .visible, for: .tabBar)
+    }
+
+    // MARK: Layouts
+
+    private var upright: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                if model.isConnected {
+                    DashStatusRow()
+                } else {
+                    LinkCard()
+                }
+
+                TachBlock(rpm: model.values["rpm"], text: shown("rpm").value, numberSize: 80, barHeight: 16)
+
+                HStack(spacing: 12) {
+                    GearTile(gear: shown("gear_commanded").value, range: range, numberSize: 88)
+                    LockupTile(isOn: lockup)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+
+                levels(spacing: 14)
+
+                HStack(spacing: 0) {
+                    StripCell(title: "Coolant", text: reading("coolant"))
+                    Divider()
+                    StripCell(title: "Trans fluid", text: reading("atf_temp"))
+                    Divider()
+                    StripCell(title: "Intake air", text: reading("iat"))
+                }
+                .frame(height: 56)
+                .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 14))
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 8)
+            .padding(.bottom, 24)
+        }
+    }
+
+    private var sideways: some View {
+        VStack(spacing: 12) {
+            HStack(alignment: .center, spacing: 26) {
+                VStack(alignment: .leading, spacing: 8) {
+                    GearBlock(gear: shown("gear_commanded").value, range: range, numberSize: 130)
+                    LockupPill(isOn: lockup)
+                }
+                .frame(width: 170)
+
+                TachBlock(rpm: model.values["rpm"], text: shown("rpm").value, numberSize: 96, barHeight: 20)
+                    .frame(maxWidth: .infinity)
+
+                levels(spacing: 16)
+                    .frame(width: 210)
+            }
+            .frame(maxHeight: .infinity)
+
+            HStack(spacing: 18) {
+                if model.isConnected {
+                    DashStatusLabel()
+                } else {
+                    DashConnectButtons()
+                }
+                Spacer(minLength: 0)
+                StripItem(title: "Speed", text: reading("speed"))
+                StripItem(title: "Coolant", text: reading("coolant"))
+                StripItem(title: "Trans fluid", text: reading("atf_temp"))
+                StripItem(title: "Intake air", text: reading("iat"))
+            }
+            .padding(.horizontal, 16)
+            .frame(height: 48)
+            .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 14))
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+    }
+
+    private func levels(spacing: CGFloat) -> some View {
+        VStack(spacing: spacing) {
+            LevelRow(title: "Load", text: shown("load").value, unit: "%", fraction: percent("load"))
+            LevelRow(title: "Throttle", text: shown("throttle").value, unit: "%", fraction: percent("throttle"))
+            LevelRow(title: "Barometer", text: shown("baro").value, unit: "inHg", fraction: nil)
+        }
+    }
+
+    // MARK: Values
+
+    /// A field as the Data tab shows it, or a dash while it has no value.
+    private func shown(_ name: String) -> (value: String, unit: String) {
+        guard let value = model.values[name],
+              let field = model.rules.fields.first(where: { $0.name == name }) else {
+            return ("—", "")
+        }
+        return Presentation.text(for: field, value: value)
+    }
+
+    /// A field's number and unit together, e.g. "183 °F".
+    private func reading(_ name: String) -> String {
+        let text = shown(name)
+        return text.unit.isEmpty ? text.value : text.value + " " + text.unit
+    }
+
+    /// A percentage field as a fraction of full scale, or 0 while it has no value.
+    private func percent(_ name: String) -> Double {
+        (model.values[name] ?? 0) / 100
+    }
+
+    private var range: String {
+        model.values["gear_bits"] == nil ? "" : shown("gear_bits").value
+    }
+
+    private var lockup: Bool? {
+        guard let value = model.values["lockup"] else { return nil }
+        return value >= 0.5
+    }
+}
+
+// MARK: - Engine speed
+
+/// The engine speed: a large number over a twelve-segment bar, 500 rpm to a segment.
+private struct TachBlock: View {
+    let rpm: Double?
+    let text: String
+    let numberSize: CGFloat
+    let barHeight: CGFloat
+
+    /// The right-hand end of the bar. A scale, not a red line.
+    private static let fullScale = 6000.0
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("RPM")
+                .font(.footnote.weight(.semibold))
+                .kerning(0.6)
+                .foregroundStyle(Color.secondary)
+
+            Text(text)
+                .font(.system(size: numberSize, weight: .semibold, design: .rounded))
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+
+            SegmentBar(fraction: (rpm ?? 0) / Self.fullScale)
+                .frame(height: barHeight)
+
+            HStack(spacing: 0) {
+                ForEach(0..<7, id: \.self) { thousand in
+                    Text(String(thousand))
+                    if thousand < 6 {
+                        Spacer(minLength: 0)
+                    }
+                }
+            }
+            .font(.caption2)
+            .monospacedDigit()
+            .foregroundStyle(Color.secondary)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Engine speed")
+        .accessibilityValue(text + " rpm")
+    }
+}
+
+private struct SegmentBar: View {
+    let fraction: Double
+
+    private static let segments = 12
+
+    var body: some View {
+        HStack(spacing: 3) {
+            ForEach(0..<Self.segments, id: \.self) { index in
+                Segment(lit: Self.lit(index, of: fraction))
+            }
+        }
+    }
+
+    /// How much of one segment is lit, 0 to 1.
+    private static func lit(_ index: Int, of fraction: Double) -> Double {
+        let total = min(max(fraction, 0), 1) * Double(segments)
+        return min(max(total - Double(index), 0), 1)
+    }
+}
+
+private struct Segment: View {
+    let lit: Double
+
+    var body: some View {
+        GeometryReader { proxy in
+            ZStack(alignment: .leading) {
+                Color(uiColor: .tertiarySystemFill)
+                Color.primary
+                    .frame(width: proxy.size.width * CGFloat(lit))
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 3))
+    }
+}
+
+// MARK: - Gear and lock-up
+
+/// The commanded gear with the lever's range beside its label.
+private struct GearBlock: View {
+    let gear: String
+    let range: String
+    let numberSize: CGFloat
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text("GEAR")
+                    .font(.caption.weight(.semibold))
+                    .kerning(0.6)
+                Spacer(minLength: 0)
+                if !range.isEmpty {
+                    Text("Range " + range)
+                        .font(.caption)
+                }
+            }
+            .foregroundStyle(Color.secondary)
+
+            Text(gear)
+                .font(.system(size: numberSize, weight: .bold, design: .rounded))
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Gear")
+        .accessibilityValue(range.isEmpty ? gear : gear + ", range " + range)
+    }
+}
+
+private struct GearTile: View {
+    let gear: String
+    let range: String
+    let numberSize: CGFloat
+
+    var body: some View {
+        GearBlock(gear: gear, range: range, numberSize: numberSize)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .padding(14)
+            .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 18))
+    }
+}
+
+/// Lit while the torque converter clutch is asked to lock; a hollow ring while it is not.
+private struct LockupLamp: View {
+    let isOn: Bool
+
+    var body: some View {
+        if isOn {
+            Circle().fill(Color.green)
+        } else {
+            Circle().strokeBorder(Color(uiColor: .systemGray2), lineWidth: 4)
+        }
+    }
+}
+
+private func lockupText(_ isOn: Bool?) -> String {
+    guard let isOn = isOn else { return "—" }
+    return isOn ? "On" : "Off"
+}
+
+private struct LockupTile: View {
+    let isOn: Bool?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("LOCK-UP")
+                .font(.caption.weight(.semibold))
+                .kerning(0.6)
+                .foregroundStyle(Color.secondary)
+
+            HStack(spacing: 14) {
+                LockupLamp(isOn: isOn ?? false)
+                    .frame(width: 52, height: 52)
+                Text(lockupText(isOn))
+                    .font(.system(size: 40, weight: .semibold, design: .rounded))
+                    .foregroundStyle(isOn == true ? Color.primary : Color.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
+            }
+            .frame(maxHeight: .infinity)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .padding(14)
+        .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 18))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Lock-up")
+        .accessibilityValue(lockupText(isOn))
+    }
+}
+
+private struct LockupPill: View {
+    let isOn: Bool?
+
+    var body: some View {
+        HStack(spacing: 10) {
+            LockupLamp(isOn: isOn ?? false)
+                .frame(width: 18, height: 18)
+            Text("Lock-up " + lockupText(isOn).lowercased())
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(isOn == true ? Color.primary : Color.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+        }
+        .padding(.horizontal, 14)
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        .overlay(Capsule().strokeBorder(Color(uiColor: .systemGray3), lineWidth: 2))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Lock-up")
+        .accessibilityValue(lockupText(isOn))
+    }
+}
+
+// MARK: - Bars and small readouts
+
+/// A title, a value and, for a percentage, a bar. The barometer passes no fraction: it
+/// barely moves, so a bar would say nothing.
+private struct LevelRow: View {
+    let title: String
+    let text: String
+    let unit: String
+    let fraction: Double?
+
+    var body: some View {
+        VStack(spacing: 6) {
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text(title)
+                    .font(.subheadline)
+                    .foregroundStyle(Color.secondary)
+                Spacer(minLength: 0)
+                Text(text)
+                    .font(.system(size: 26, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+                    .lineLimit(1)
+                Text(unit)
+                    .font(.footnote)
+                    .foregroundStyle(Color.secondary)
+                    .frame(width: 38, alignment: .leading)
+            }
+
+            if let fraction = fraction {
+                GeometryReader { proxy in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Color(uiColor: .tertiarySystemFill))
+                        Capsule().fill(Color.accentColor)
+                            .frame(width: proxy.size.width * CGFloat(min(max(fraction, 0), 1)))
+                    }
+                }
+                .frame(height: 10)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
+        .accessibilityValue(text + " " + unit)
+    }
+}
+
+/// One cell of the upright strip: a small title over its reading.
+private struct StripCell: View {
+    let title: String
+    let text: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(.caption2)
+                .foregroundStyle(Color.secondary)
+            Text(text)
+                .font(.body.weight(.semibold))
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 14)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// One item of the sideways strip: a small title beside its reading.
+private struct StripItem: View {
+    let title: String
+    let text: String
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(title)
+                .font(.caption)
+                .foregroundStyle(Color.secondary)
+            Text(text)
+                .font(.subheadline.weight(.semibold))
+                .monospacedDigit()
+        }
+        .lineLimit(1)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+// MARK: - Link state
+
+/// The link in one line, while connected. Not connected, the Dash shows `LinkCard`.
+private struct DashStatusLabel: View {
+    @EnvironmentObject private var model: AppModel
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Circle()
+                .fill(Color.green)
+                .frame(width: 10, height: 10)
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+                .lineLimit(1)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var title: String {
+        if case .connected(let demo) = model.link {
+            return demo ? "Demo data" : "Connected"
+        }
+        return "Not connected"
+    }
+}
+
+private struct DashStatusRow: View {
+    @EnvironmentObject private var model: AppModel
+
+    var body: some View {
+        HStack(spacing: 8) {
+            DashStatusLabel()
+            if model.passesPerSecond > 0 {
+                Text(model.passesPerSecond.formatted(.number.precision(.fractionLength(1))) + " passes/s")
+                    .font(.footnote)
+                    .foregroundStyle(Color.secondary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 0)
+            Button("Disconnect") {
+                model.disconnect()
+            }
+            .font(.subheadline.weight(.medium))
+        }
+        .frame(minHeight: 44)
+    }
+}
+
+/// Connect and Demo for the sideways strip, where there is no room for `LinkCard`.
+private struct DashConnectButtons: View {
+    @EnvironmentObject private var model: AppModel
+
+    var body: some View {
+        HStack(spacing: 10) {
+            if case .connecting = model.link {
+                ProgressView()
+                Text("Connecting")
+                    .font(.subheadline)
+                    .foregroundStyle(Color.secondary)
+            } else {
+                Button("Connect") {
+                    model.connect(demo: false)
+                }
+                .buttonStyle(.borderedProminent)
+
+                Button("Demo") {
+                    model.connect(demo: true)
+                }
+                .buttonStyle(.bordered)
+            }
+        }
+        .controlSize(.small)
+    }
+}

@@ -14,9 +14,12 @@ struct RootView: View {
 
     var body: some View {
         TabView(selection: $tab) {
-            LiveView()
-                .tabItem { Label("Live", systemImage: "speedometer") }
-                .tag(LaunchOptions.Tab.live)
+            DashView()
+                .tabItem { Label("Dash", systemImage: "speedometer") }
+                .tag(LaunchOptions.Tab.dash)
+            DataView()
+                .tabItem { Label("Data", systemImage: "square.grid.2x2") }
+                .tag(LaunchOptions.Tab.data)
             CodesView()
                 .tabItem { Label("Codes", systemImage: "exclamationmark.triangle") }
                 .tag(LaunchOptions.Tab.codes)
@@ -37,6 +40,20 @@ struct RootView: View {
             if options.demo {
                 model.connect(demo: true)
             }
+            if options.landscape {
+                // The scene is not ready to turn on the very first frame.
+                try? await Task.sleep(nanoseconds: 500_000_000)
+                turnInterface(to: .landscapeRight)
+            }
+        }
+    }
+
+    /// Asks iOS to turn the interface, as if the phone had been rotated. Only the
+    /// `-landscape` launch argument uses it.
+    private func turnInterface(to orientations: UIInterfaceOrientationMask) {
+        for scene in UIApplication.shared.connectedScenes {
+            guard let windowScene = scene as? UIWindowScene else { continue }
+            windowScene.requestGeometryUpdate(.iOS(interfaceOrientations: orientations)) { _ in }
         }
     }
 }

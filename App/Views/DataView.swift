@@ -2,8 +2,9 @@ import OBDCore
 import SwiftUI
 import UIKit
 
-/// The live-data screen: the link at the top, then one tile per field in the rules file.
-struct LiveView: View {
+/// Every value the app decodes: the link at the top, then one tile per field. The Dash
+/// tab shows the few watched while driving; this is the rest.
+struct DataView: View {
     @EnvironmentObject private var model: AppModel
 
     private let columns = [GridItem(.adaptive(minimum: 150), spacing: 12)]
@@ -32,7 +33,7 @@ struct LiveView: View {
                 }
                 .padding()
             }
-            .navigationTitle("Tacoma")
+            .navigationTitle("Data")
         }
     }
 }

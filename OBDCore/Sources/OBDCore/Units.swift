@@ -25,6 +25,8 @@ public enum ImperialUnits {
             return DisplayValue(value: value * 0.132277357, unit: "lb/min")
         case "deg":
             return DisplayValue(value: value, unit: "°")
+        case "kPa":
+            return DisplayValue(value: value * 0.295299831, unit: "inHg")
         case let other:
             return DisplayValue(value: value, unit: other)
         }

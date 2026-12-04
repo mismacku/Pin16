@@ -1,7 +1,7 @@
 #!/bin/bash
 # Boots a Simulator, installs the app and saves one screenshot per screen, using the
-# app's -demo and -tab launch arguments (see App/LaunchOptions.swift). The demo adapter
-# replays one captured pass, so no radio and no truck are involved.
+# app's -demo, -tab and -landscape launch arguments (see App/LaunchOptions.swift). The
+# demo adapter replays one captured pass, so no radio and no truck are involved.
 #
 # Usage: ci/screenshots.sh <simulator udid> <path to TacomaOBD.app> <output directory>
 set -euo pipefail
@@ -31,9 +31,25 @@ shot() {
 }
 
 # The first launch on a fresh Simulator is slow.
+xcrun simctl ui "$udid" appearance light
 shot NotConnected 20
-shot Live 10 -demo
+shot Data 10 -demo -tab data
 shot Codes 10 -demo -tab codes
 shot Log 10 -demo -tab log
 
+# The Dash is the screen used while driving, so show it as it looks at night too.
+shot DashLight 10 -demo
+xcrun simctl ui "$udid" appearance dark
+shot Dash 10 -demo
+shot DashLandscape 12 -demo -landscape
+
+# simctl saves the screen the way the phone holds it, so a sideways interface comes out
+# lying on its side. Stand it up.
+width=$(sips -g pixelWidth "$out/DashLandscape.png" | awk '/pixelWidth/ {print $2}')
+height=$(sips -g pixelHeight "$out/DashLandscape.png" | awk '/pixelHeight/ {print $2}')
+if [ "$height" -gt "$width" ]; then
+    sips -r 270 "$out/DashLandscape.png" >/dev/null
+fi
+
+xcrun simctl ui "$udid" appearance light
 ls -l "$out"

@@ -1,8 +1,9 @@
 import Foundation
 
 /// A stand-in adapter for the Simulator and the tests. It answers the set-up commands
-/// like an ELM327 and replays one real pass of the truck's `21 xx` blocks, so the screens
-/// have true-to-life numbers without a truck.
+/// like an ELM327 and replays one real pass of the truck's `21 xx` blocks, with the
+/// standard requests from the same drive, so the screens have true-to-life numbers
+/// without a truck.
 public enum DemoAdapter {
 
     /// One pass captured from the truck on 2026-10-29: cruising at 42 mph in 4th. Each
@@ -17,6 +18,12 @@ public enum DemoAdapter {
         "2182": "825fa06400",
         "2185": "85040010",
         "21AD": "ad0000c000411cec00c0010a21fd",
+    ]
+
+    /// Standard service `01` requests from the same drive, by request: the reply data,
+    /// starting with the echoed PID. `0133` is barometric pressure, 0x51 = 81 kPa.
+    public static let capturedPIDs: [String: String] = [
+        "0133": "3351",
     ]
 
     /// A made-up VIN for the demo. It is not a real vehicle's.
@@ -51,6 +58,12 @@ public enum DemoAdapter {
                   let hex = capturedBlocks[command.uppercased()],
                   let data = bytes(fromHex: hex) else { return "NO DATA" }
             return frames([0x61] + data)
+
+        case 0x01:
+            guard request.count == 2,
+                  let hex = capturedPIDs[command.uppercased()],
+                  let data = bytes(fromHex: hex) else { return "NO DATA" }
+            return frames([0x41] + data)
 
         case 0x03, 0x07, 0x0A:
             // No codes stored: positive response, count 0.
