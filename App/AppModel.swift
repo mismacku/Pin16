@@ -77,7 +77,9 @@ final class AppModel: ObservableObject {
         let session = ELM327Session(transport: transport)
         self.session = session
 
-        Task { @MainActor in
+        // The model lives as long as the app, so this short task may hold it; the log
+        // handler outlives the task and must not.
+        Task { @MainActor [self] in
             await session.setLogHandler { [weak self] entry in
                 Task { @MainActor in
                     self?.append(entry)

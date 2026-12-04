@@ -43,7 +43,7 @@ final class BLETransport: NSObject, OBDTransport, @unchecked Sendable {
 
     func connect() async throws {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-            queue.async {
+            queue.async { [self] in
                 self.connectContinuation = continuation
                 // Creating the manager starts Bluetooth; scanning begins once it reports poweredOn.
                 self.central = CBCentralManager(delegate: self, queue: self.queue)

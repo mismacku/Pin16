@@ -12,17 +12,16 @@ and it has no way to: see `AGENTS.md` and `OBDCore/Sources/OBDCore/ReadOnlyPolic
 
 ## Status
 
-Written 2026-12-04. Checked so far, on Linux with Swift 6.3.3:
+First green build 2026-12-04, on GitHub's `xcode-27` runner (Xcode 27, Swift 6.4):
 
-* `OBDCore` builds with no warnings, also under complete concurrency checking and in
-  Swift 6 mode. Its 44 tests pass, including twenty repeated runs and a run under the
-  thread sanitizer.
-* `App/AppModel.swift` and `App/Presentation.swift` compile and run end to end against
-  the demo adapter, using stand-ins for Combine and SwiftUI.
+* `OBDCore` builds and its 44 tests pass on macOS. On Linux (Swift 6.3.3) they also pass
+  under complete concurrency checking, in Swift 6 mode and under the thread sanitizer.
+* The whole app compiles for the Simulator and for the phone, and runs in the Simulator
+  on its demo adapter: the screenshots each run saves show all three screens working.
 
-**Not yet compiled:** `App/BLETransport.swift` (CoreBluetooth), the SwiftUI views and
-`TacomaOBDApp.swift`. Nothing has run on a phone or the truck. Update this section once
-the first build on the runner is green.
+**Not yet tried:** the Bluetooth link (`App/BLETransport.swift` compiles but has never
+met an adapter), a phone, or the truck. Expect the first real session to need changes
+there.
 
 ## Build
 
