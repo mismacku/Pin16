@@ -27,6 +27,9 @@ public enum ImperialUnits {
             return DisplayValue(value: value, unit: "°")
         case "kPa":
             return DisplayValue(value: value * 0.295299831, unit: "inHg")
+        case "kPa gauge":
+            // Pressure above (or, negative, below) barometric: boost and vacuum.
+            return DisplayValue(value: value * 0.145037738, unit: "psi")
         case let other:
             return DisplayValue(value: value, unit: other)
         }

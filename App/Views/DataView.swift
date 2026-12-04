@@ -22,7 +22,7 @@ struct DataView: View {
                     }
 
                     LazyVGrid(columns: columns, spacing: 12) {
-                        ForEach(Presentation.ordered(model.rules.fields)) { field in
+                        ForEach(Presentation.ordered(model.fields)) { field in
                             GaugeTile(field: field, value: model.values[field.name])
                         }
                     }

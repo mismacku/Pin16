@@ -11,8 +11,9 @@ request has to pass an allowlist of read-only services before it leaves the phon
 ## What it does
 
 * **Dash**: the values watched while driving, large enough to read at a glance: engine
-  speed, gear, lock-up, load, throttle and barometric pressure, with temperatures along
-  the bottom. Turn the phone sideways for a dash-mount layout.
+  speed, gear, lock-up, load, throttle and boost, with temperatures along the bottom.
+  Boost is an estimate worked out from airflow, since the engine has no manifold
+  pressure sensor. Turn the phone sideways for a dash-mount layout.
 * **Data**: every value the app decodes, in imperial units. Most come from Toyota's
   `21 xx` data blocks on the engine computer.
 * **Codes**: stored, pending and permanent fault codes, the VIN and the calibration ids.

@@ -36,6 +36,8 @@ final class AppModel: ObservableObject {
 
     let rules: Rules
     let rulesError: String?
+    /// What the screens list: every decoded field, then the values worked out from them.
+    let fields: [Field]
 
     private var session: ELM327Session?
     private var pollTask: Task<Void, Never>?
@@ -54,6 +56,7 @@ final class AppModel: ObservableObject {
             rules = Rules(fields: [])
             rulesError = error.localizedDescription
         }
+        fields = rules.fields + [BoostEstimate.field]
     }
 
     var isConnected: Bool {
@@ -158,6 +161,8 @@ final class AppModel: ObservableObject {
         emptyPasses = 0
         // Keep the last value of a field whose block missed this pass.
         values.merge(rules.decode(result.blocks)) { _, new in new }
+        // Worked out on the phone from the values above; nil (no entry) until all are in.
+        values[BoostEstimate.field.name] = BoostEstimate.boost(from: values)
         passesPerSecond = seconds > 0 ? 1 / seconds : 0
     }
 

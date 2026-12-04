@@ -4,7 +4,7 @@ import UIKit
 
 /// The driving screen: the six values watched most, large enough to read at a glance.
 ///
-/// Upright it stacks them: engine speed, gear and lock-up, load, throttle, barometer.
+/// Upright it stacks them: engine speed, gear and lock-up, load, throttle, boost.
 /// Turned sideways on a phone (a dash mount) it lays the same values out in three columns
 /// and hides the tab bar. Everything else the app decodes is on the Data tab.
 struct DashView: View {
@@ -101,21 +101,31 @@ struct DashView: View {
 
     private func levels(spacing: CGFloat) -> some View {
         VStack(spacing: spacing) {
-            LevelRow(title: "Load", text: shown("load").value, unit: "%", fraction: percent("load"))
-            LevelRow(title: "Throttle", text: shown("throttle").value, unit: "%", fraction: percent("throttle"))
-            LevelRow(title: "Barometer", text: shown("baro").value, unit: "inHg", fraction: nil)
+            LevelRow(title: "Load", text: shown("load").value, unit: "%", bar: .level(percent("load")))
+            LevelRow(title: "Throttle", text: shown("throttle").value, unit: "%", bar: .level(percent("throttle")))
+            LevelRow(title: "Boost", tag: "est.", text: shown("boost").value, unit: "psi", bar: .centered(boostFraction))
         }
     }
 
     // MARK: Values
 
-    /// A field as the Data tab shows it, or a dash while it has no value.
+    /// The boost bar's reach either side of zero, in psi.
+    private static let boostFullScale = 15.0
+
+    /// A field as the Data tab shows it, or `noValue` while it has none.
     private func shown(_ name: String) -> (value: String, unit: String) {
         guard let value = model.values[name],
-              let field = model.rules.fields.first(where: { $0.name == name }) else {
-            return ("—", "")
+              let field = model.fields.first(where: { $0.name == name }) else {
+            return (noValue, "")
         }
         return Presentation.text(for: field, value: value)
+    }
+
+    /// The boost estimate as a share of the bar: below zero is vacuum, above it boost.
+    private var boostFraction: Double {
+        guard let value = model.values[BoostEstimate.field.name] else { return 0 }
+        let psi = ImperialUnits.convert(value, unit: BoostEstimate.field.unit).value
+        return psi / Self.boostFullScale
     }
 
     /// A field's number and unit together, e.g. "183 °F".
@@ -137,6 +147,14 @@ struct DashView: View {
         guard let value = model.values["lockup"] else { return nil }
         return value >= 0.5
     }
+}
+
+/// Shown in place of a value the app does not have yet.
+private let noValue = "--"
+
+/// A value in the normal text colour, or the placeholder dimmed.
+private func valueColor(_ text: String) -> Color {
+    text == noValue ? Color(uiColor: .tertiaryLabel) : Color.primary
 }
 
 // MARK: - Engine speed
@@ -161,6 +179,7 @@ private struct TachBlock: View {
             Text(text)
                 .font(.system(size: numberSize, weight: .semibold, design: .rounded))
                 .monospacedDigit()
+                .foregroundStyle(valueColor(text))
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
 
@@ -245,6 +264,7 @@ private struct GearBlock: View {
             Text(gear)
                 .font(.system(size: numberSize, weight: .bold, design: .rounded))
                 .monospacedDigit()
+                .foregroundStyle(valueColor(gear))
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
         }
@@ -281,7 +301,7 @@ private struct LockupLamp: View {
 }
 
 private func lockupText(_ isOn: Bool?) -> String {
-    guard let isOn = isOn else { return "—" }
+    guard let isOn = isOn else { return noValue }
     return isOn ? "On" : "Off"
 }
 
@@ -339,13 +359,21 @@ private struct LockupPill: View {
 
 // MARK: - Bars and small readouts
 
-/// A title, a value and, for a percentage, a bar. The barometer passes no fraction: it
-/// barely moves, so a bar would say nothing.
+/// A title, a value and a bar.
 private struct LevelRow: View {
+
+    enum Bar {
+        /// 0 to 1, filling from the left.
+        case level(Double)
+        /// -1 to 1, growing from the middle: vacuum to the left, boost to the right.
+        case centered(Double)
+    }
+
     let title: String
+    var tag: String? = nil
     let text: String
     let unit: String
-    let fraction: Double?
+    let bar: Bar
 
     var body: some View {
         VStack(spacing: 6) {
@@ -353,10 +381,19 @@ private struct LevelRow: View {
                 Text(title)
                     .font(.subheadline)
                     .foregroundStyle(Color.secondary)
+                if let tag = tag {
+                    Text(tag)
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(Color.secondary)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 1)
+                        .background(Color(uiColor: .tertiarySystemFill), in: RoundedRectangle(cornerRadius: 4))
+                }
                 Spacer(minLength: 0)
                 Text(text)
                     .font(.system(size: 26, weight: .semibold, design: .rounded))
                     .monospacedDigit()
+                    .foregroundStyle(valueColor(text))
                     .lineLimit(1)
                 Text(unit)
                     .font(.footnote)
@@ -364,20 +401,59 @@ private struct LevelRow: View {
                     .frame(width: 38, alignment: .leading)
             }
 
-            if let fraction = fraction {
-                GeometryReader { proxy in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(Color(uiColor: .tertiarySystemFill))
-                        Capsule().fill(Color.accentColor)
-                            .frame(width: proxy.size.width * CGFloat(min(max(fraction, 0), 1)))
-                    }
-                }
-                .frame(height: 10)
+            switch bar {
+            case .level(let fraction):
+                LevelBar(fraction: fraction)
+            case .centered(let fraction):
+                CenteredBar(fraction: fraction)
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(title)
+        .accessibilityLabel(tag == nil ? title : title + ", estimated")
         .accessibilityValue(text + " " + unit)
+    }
+}
+
+private struct LevelBar: View {
+    let fraction: Double
+
+    var body: some View {
+        GeometryReader { proxy in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color(uiColor: .tertiarySystemFill))
+                Capsule().fill(Color.accentColor)
+                    .frame(width: proxy.size.width * CGFloat(min(max(fraction, 0), 1)))
+            }
+        }
+        .frame(height: 10)
+    }
+}
+
+/// A bar that grows from a mark in the middle: grey to the left for vacuum, the accent
+/// colour to the right for boost.
+private struct CenteredBar: View {
+    let fraction: Double
+
+    var body: some View {
+        GeometryReader { proxy in
+            let half = proxy.size.width / 2
+            let clamped = CGFloat(min(max(fraction, -1), 1))
+            let length = abs(clamped) * half
+
+            ZStack(alignment: .leading) {
+                Color(uiColor: .tertiarySystemFill)
+                Rectangle()
+                    .fill(clamped >= 0 ? Color.accentColor : Color(uiColor: .systemGray))
+                    .frame(width: length)
+                    .offset(x: clamped >= 0 ? half : half - length)
+                Rectangle()
+                    .fill(Color.primary)
+                    .frame(width: 2)
+                    .offset(x: half - 1)
+            }
+        }
+        .frame(height: 10)
+        .clipShape(Capsule())
     }
 }
 
@@ -394,6 +470,7 @@ private struct StripCell: View {
             Text(text)
                 .font(.body.weight(.semibold))
                 .monospacedDigit()
+                .foregroundStyle(valueColor(text))
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
         }
@@ -416,6 +493,7 @@ private struct StripItem: View {
             Text(text)
                 .font(.subheadline.weight(.semibold))
                 .monospacedDigit()
+                .foregroundStyle(valueColor(text))
         }
         .lineLimit(1)
         .accessibilityElement(children: .combine)
