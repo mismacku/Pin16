@@ -31,9 +31,8 @@ public struct Poll: Hashable, Sendable {
 
 /// Decodes one number out of a block's reply bytes.
 ///
-/// Same keys and same arithmetic as `Field` in `toyotatune/pkg/battlelog/battlelog.go`,
-/// so `truck_capture/rules.json` loads as it is. `byte_offset` counts from the start of
-/// the reply data, which begins with the echoed block id (offset 0).
+/// The keys are those of the bundled `rules.json`. `byte_offset` counts from the start
+/// of the reply data, which begins with the echoed block id (offset 0).
 public struct Field: Codable, Equatable, Identifiable, Sendable {
     public var name: String
     public var poll: String
@@ -118,7 +117,7 @@ public struct Rules: Codable, Equatable, Sendable {
         self = try JSONDecoder().decode(Rules.self, from: data)
     }
 
-    /// The rules file shipped with the app: a copy of `toyotatune/truck_capture/rules.json`.
+    /// The rules file shipped with the app.
     public static func bundled() throws -> Rules {
         guard let url = Bundle.module.url(forResource: "rules", withExtension: "json") else {
             throw OBDError.malformed("rules.json is missing from the bundle")

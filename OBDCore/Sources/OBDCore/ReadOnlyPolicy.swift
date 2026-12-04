@@ -7,8 +7,7 @@ import Foundation
 /// (`ELM327Session` is the only caller of the transport), and both are allowlists: a
 /// blocklist only stops the write services somebody remembered.
 ///
-/// `readServices` is the same list, with the same exact lengths, as `rawReads` in
-/// `toyotatune/pkg/ecu/raw.go`. Adding a line is a decision that the request can only read.
+/// Adding a line to `readServices` is a decision that the request can only read.
 public enum ReadOnlyPolicy {
 
     /// Service byte -> the request's exact length in bytes.

@@ -5,8 +5,8 @@ import Foundation
 /// have true-to-life numbers without a truck.
 public enum DemoAdapter {
 
-    /// One pass from `toyotatune/truck_capture/drive2.csv` (2026-10-29, row 61): cruising at
-    /// 68 km/h in 4th. Each value is the reply data, starting with the echoed block id.
+    /// One pass captured from the truck on 2026-10-29: cruising at 42 mph in 4th. Each
+    /// value is the reply data, starting with the echoed block id.
     public static let capturedBlocks: [String: String] = [
         "2101": "01ba002f0b5446517c3d9b44054e0a398e28513737023804ef33ba",
         "2103": "03040480728071b60000010202",

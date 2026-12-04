@@ -3,9 +3,9 @@ import XCTest
 
 final class DecodeRulesTests: XCTestCase {
 
-    /// What `toyotatune analyse decode` produced for the captured pass
-    /// (`truck_capture/drive2_decoded.csv`, row 61). The nine optional fields were not in
-    /// that file; their values come from the same arithmetic applied to the same blocks.
+    /// What the owner's own logging tool decoded for the captured pass. The nine optional
+    /// fields were not in that log; their values come from the same arithmetic applied to
+    /// the same blocks.
     let expected: [String: Double] = [
         "maf": 29,
         "iat": 30,

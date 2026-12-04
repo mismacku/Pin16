@@ -135,8 +135,7 @@ public enum ELMParser {
 
     /// Picks this request's reply out of the reassembled messages and returns its data:
     /// everything after the positive-response byte, so offset 0 is the echoed PID or
-    /// block id. That is the same slice `toyotatune`'s logger stores, so the offsets in
-    /// `rules.json` apply unchanged.
+    /// block id. That is the slice the offsets in `rules.json` count from.
     public static func reply(to request: [UInt8], in messages: [[UInt8]]) throws -> [UInt8] {
         guard let service = request.first else { throw OBDError.noReply }
         var pending = false
