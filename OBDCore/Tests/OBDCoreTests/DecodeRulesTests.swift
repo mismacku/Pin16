@@ -1,0 +1,152 @@
+import XCTest
+@testable import OBDCore
+
+final class DecodeRulesTests: XCTestCase {
+
+    /// What `toyotatune analyse decode` produced for the captured pass
+    /// (`truck_capture/drive2_decoded.csv`, row 61). The nine optional fields were not in
+    /// that file; their values come from the same arithmetic applied to the same blocks.
+    let expected: [String: Double] = [
+        "maf": 29,
+        "iat": 30,
+        "coolant": 84,
+        "rpm": 3942.75,
+        "runtime": 1358,
+        "throttle_rel": 3.9215686274509802,
+        "throttle": 22.352941176470587,
+        "throttle_e": 55.68627450980392,
+        "accel_pedal": 15.686274509803921,
+        "accel_pedal_g": 31.764705882352942,
+        "load": 72.94117647058823,
+        "battery": 13.242,
+        "trim_b1": -10.9375,
+        "trim_b2": -11.71875,
+        "advance": 27,
+        "o2_voltage": 0.955,
+        "cat_temp_1": 571,
+        "cat_temp_2": 571,
+        "iat_dup": 30,
+        "speed": 68,
+        "gear_bits": 24,
+        "short_trim_b1": 0,
+        "short_trim_b2": 0,
+        "gear_commanded": 4,
+        "lockup": 0,
+        "atf_temp": 60,
+        "cam_target_b1": 1.875,
+        "cam_advance_b1": 0.634765625,
+        "cam_target_b2": 1.875,
+        "cam_advance_b2": 2.59765625,
+    ]
+
+    func capturedBlocks() throws -> [String: [UInt8]] {
+        var blocks: [String: [UInt8]] = [:]
+        for (key, hex) in DemoAdapter.capturedBlocks {
+            blocks[key] = try XCTUnwrap(DemoAdapter.bytes(fromHex: hex), key)
+        }
+        return blocks
+    }
+
+    func testBundledRulesLoad() throws {
+        let rules = try Rules.bundled()
+        XCTAssertEqual(rules.fields.count, 30)
+        XCTAssertEqual(
+            rules.polls.map { $0.key },
+            ["2101", "2103", "2104", "2105", "2151", "2125", "2185", "2182", "21AD"]
+        )
+        XCTAssertEqual(Set(rules.fields.map { $0.name }), Set(expected.keys))
+    }
+
+    func testEveryPollInTheRulesIsOnTheReadOnlyList() throws {
+        for poll in try Rules.bundled().polls {
+            XCTAssertNoThrow(try ReadOnlyPolicy.check(request: poll.request), poll.key)
+        }
+    }
+
+    func testCapturedPassDecodesToTheLoggedValues() throws {
+        let rules = try Rules.bundled()
+        let values = rules.decode(try capturedBlocks())
+        XCTAssertEqual(values.count, expected.count)
+        for (name, want) in expected {
+            let got = try XCTUnwrap(values[name], name)
+            XCTAssertEqual(got, want, accuracy: 1e-9, name)
+        }
+    }
+
+    func testAMissingBlockLeavesItsFieldsOut() throws {
+        let rules = try Rules.bundled()
+        var blocks = try capturedBlocks()
+        blocks["2182"] = nil
+        let values = rules.decode(blocks)
+        XCTAssertNil(values["atf_temp"])
+        XCTAssertNotNil(values["rpm"])
+    }
+
+    func testAShortReplyDecodesToNothing() {
+        let field = Field(name: "x", poll: "2101", byteOffset: 9, width: 2, bigEndian: true, scale: 0.25)
+        XCTAssertNil(field.extract([0x01, 0x02, 0x03]))
+        XCTAssertNil(field.extract([UInt8](repeating: 0, count: 10)))
+        XCTAssertNotNil(field.extract([UInt8](repeating: 0, count: 11)))
+    }
+
+    func testSignedFieldsAreTwosComplement() throws {
+        let field = Field(name: "cam", poll: "21AD", byteOffset: 1, width: 2, bigEndian: true,
+                          scale: 0.009765625, isSigned: true)
+        XCTAssertEqual(try XCTUnwrap(field.extract([0xAD, 0xFF, 0x9A])), -0.99609375, accuracy: 1e-12)
+        XCTAssertEqual(try XCTUnwrap(field.extract([0xAD, 0x00, 0x66])), 0.99609375, accuracy: 1e-12)
+
+        let byte = Field(name: "b", poll: "2101", byteOffset: 0, width: 1, isSigned: true)
+        XCTAssertEqual(byte.extract([0x80]), -128)
+        XCTAssertEqual(byte.extract([0x7F]), 127)
+    }
+
+    func testByteOrderAndDefaults() {
+        let little = Field(name: "le", poll: "2101", byteOffset: 0, width: 2)
+        XCTAssertEqual(little.extract([0x34, 0x12]), 4660)
+        let big = Field(name: "be", poll: "2101", byteOffset: 0, width: 2, bigEndian: true)
+        XCTAssertEqual(big.extract([0x34, 0x12]), 13330)
+        // A zero or missing scale means 1, and a missing width means one byte.
+        let bare = Field(name: "bare", poll: "2101", byteOffset: 1, scale: 0)
+        XCTAssertEqual(bare.extract([0x00, 0x2A]), 42)
+    }
+
+    func testPollKeys() {
+        XCTAssertEqual(Poll(key: "21:c1"), Poll(service: 0x21, id: 0xC1))
+        XCTAssertEqual(Poll(key: "0621")?.key, "0621")
+        XCTAssertEqual(Poll(key: "21AD")?.request, [0x21, 0xAD])
+        XCTAssertNil(Poll(key: "21"))
+        XCTAssertNil(Poll(key: "21ZZ"))
+    }
+
+    func testImperialDisplay() {
+        XCTAssertEqual(ImperialUnits.convert(60, unit: "C"), DisplayValue(value: 140, unit: "°F"))
+        XCTAssertEqual(ImperialUnits.convert(-40, unit: "C").value, -40, accuracy: 1e-9)
+        XCTAssertEqual(ImperialUnits.convert(68, unit: "km/h").value, 42.253241056, accuracy: 1e-6)
+        XCTAssertEqual(ImperialUnits.convert(68, unit: "km/h").unit, "mph")
+        XCTAssertEqual(ImperialUnits.convert(29, unit: "g/s").value, 3.836043353, accuracy: 1e-6)
+        XCTAssertEqual(ImperialUnits.convert(29, unit: "g/s").unit, "lb/min")
+        XCTAssertEqual(ImperialUnits.convert(13.2, unit: "V"), DisplayValue(value: 13.2, unit: "V"))
+        XCTAssertEqual(ImperialUnits.convert(5, unit: nil).unit, "")
+    }
+
+    func testShiftRangeLabels() {
+        XCTAssertEqual(ShiftRange.label(bits: 0x80), "P")
+        XCTAssertEqual(ShiftRange.label(bits: 0x40), "R")
+        XCTAssertEqual(ShiftRange.label(bits: 0x20), "N")
+        XCTAssertEqual(ShiftRange.label(bits: 0x10), "D")
+        XCTAssertEqual(ShiftRange.label(bits: 0x18), "D")
+        XCTAssertEqual(ShiftRange.label(bits: 0x00), "0x0")
+    }
+
+    func testFaultCodes() {
+        XCTAssertEqual(DTCDecoder.code(0x01, 0x71), "P0171")
+        XCTAssertEqual(DTCDecoder.code(0x42, 0x10), "C0210")
+        XCTAssertEqual(DTCDecoder.code(0x91, 0x23), "B1123")
+        XCTAssertEqual(DTCDecoder.code(0xC1, 0x00), "U0100")
+        XCTAssertEqual(DTCDecoder.decode(canReply: [0x02, 0x01, 0x71, 0x03, 0x00]).map { $0.code }, ["P0171", "P0300"])
+        XCTAssertEqual(DTCDecoder.decode(canReply: [0x00]), [])
+        XCTAssertEqual(DTCDecoder.decode(canReply: []), [])
+        // Padding after the last code is not a code.
+        XCTAssertEqual(DTCDecoder.decode(canReply: [0x01, 0x04, 0x20, 0x00, 0x00]).map { $0.code }, ["P0420"])
+    }
+}
