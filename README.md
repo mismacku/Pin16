@@ -16,6 +16,8 @@ request has to pass an allowlist of read-only services before it leaves the phon
   speed, gear, lock-up, load, throttle and boost, with temperatures along the bottom.
   Boost is an estimate worked out from airflow, since the engine has no manifold
   pressure sensor. Turn the phone sideways for a dash-mount layout.
+* **Your own pages**: swipe sideways from the Dash. Each page holds the gauges you pick,
+  small or wide; tap Edit, then press and drag to arrange them.
 * **Data**: every value the app decodes, in imperial units. Most come from Toyota's
   `21 xx` data blocks on the engine computer.
 * **Codes**: stored, pending and permanent fault codes, the VIN and the calibration ids.

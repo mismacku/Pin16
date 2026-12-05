@@ -14,7 +14,7 @@ struct RootView: View {
 
     var body: some View {
         TabView(selection: $tab) {
-            DashView()
+            DashPager(startPage: options.page, startInEditing: options.edit)
                 .tabItem { Label("Dash", systemImage: "speedometer") }
                 .tag(LaunchOptions.Tab.dash)
             DataView()

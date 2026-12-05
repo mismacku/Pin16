@@ -1,0 +1,153 @@
+import XCTest
+@testable import OBDCore
+
+final class PageLayoutTests: XCTestCase {
+
+    private func fields(_ page: CustomPage) -> [String] {
+        page.tiles.map(\.field)
+    }
+
+    func testPagesAreAddedNamedRenamedAndRemoved() {
+        var layout = PageLayout()
+        let first = layout.addPage()
+        let second = layout.addPage(title: "  Towing ")
+        XCTAssertEqual(layout.pages.map(\.title), ["Page 1", "Towing"])
+
+        layout.renamePage(first, to: " Engine ")
+        layout.renamePage(second, to: "   ")
+        XCTAssertEqual(layout.pages.map(\.title), ["Engine", "Towing"])
+
+        layout.removePage(first)
+        XCTAssertEqual(layout.pages.map(\.id), [second])
+        layout.removePage(first)
+        XCTAssertEqual(layout.pages.count, 1)
+    }
+
+    func testAValueGoesOnAPageOnce() {
+        var layout = PageLayout()
+        let page = layout.addPage()
+        layout.addTile(field: "rpm", size: .wide, toPage: page)
+        layout.addTile(field: "coolant", toPage: page)
+        layout.addTile(field: "rpm", toPage: page)
+        layout.addTile(field: "load", toPage: UUID())
+
+        XCTAssertEqual(fields(layout.pages[0]), ["rpm", "coolant"])
+        XCTAssertEqual(layout.pages[0].tiles[0].size, .wide)
+        XCTAssertTrue(layout.pages[0].contains(field: "coolant"))
+
+        layout.removeField("rpm", fromPage: page)
+        XCTAssertEqual(fields(layout.pages[0]), ["coolant"])
+        layout.removeTile(layout.pages[0].tiles[0].id, fromPage: page)
+        XCTAssertEqual(layout.pages[0].tiles, [])
+    }
+
+    func testDroppingATileOnAnotherAlwaysChangesTheOrder() {
+        var layout = PageLayout()
+        let page = layout.addPage()
+        for name in ["a", "b", "c", "d"] {
+            layout.addTile(field: name, toPage: page)
+        }
+        func id(_ name: String) -> UUID {
+            layout.pages[0].tiles.first { $0.field == name }!.id
+        }
+
+        // Down the page: it lands after the tile it was dropped on.
+        layout.moveTile(id("a"), onto: id("c"), onPage: page)
+        XCTAssertEqual(fields(layout.pages[0]), ["b", "c", "a", "d"])
+
+        // Up the page: it lands before it.
+        layout.moveTile(id("d"), onto: id("b"), onPage: page)
+        XCTAssertEqual(fields(layout.pages[0]), ["d", "b", "c", "a"])
+
+        // Neighbours swap, either way.
+        layout.moveTile(id("d"), onto: id("b"), onPage: page)
+        XCTAssertEqual(fields(layout.pages[0]), ["b", "d", "c", "a"])
+        layout.moveTile(id("c"), onto: id("d"), onPage: page)
+        XCTAssertEqual(fields(layout.pages[0]), ["b", "c", "d", "a"])
+
+        // Onto itself, or with a tile that is not there: nothing happens.
+        let before = layout
+        layout.moveTile(id("a"), onto: id("a"), onPage: page)
+        layout.moveTile(UUID(), onto: id("a"), onPage: page)
+        layout.moveTile(id("a"), onto: UUID(), onPage: page)
+        XCTAssertEqual(layout, before)
+    }
+
+    func testATileSwitchesBetweenSmallAndWide() {
+        var layout = PageLayout()
+        let page = layout.addPage()
+        layout.addTile(field: "rpm", toPage: page)
+        let tile = layout.pages[0].tiles[0].id
+
+        layout.toggleSize(ofTile: tile, onPage: page)
+        XCTAssertEqual(layout.pages[0].tiles[0].size, .wide)
+        layout.toggleSize(ofTile: tile, onPage: page)
+        XCTAssertEqual(layout.pages[0].tiles[0].size, .small)
+    }
+
+    func testRowsKeepTheOrderAndNeverOverfill() {
+        let page = CustomPage(title: "Rows", tiles: [
+            PageTile(field: "a"),                // row 1
+            PageTile(field: "b", size: .wide),   // does not fit beside a: row 2
+            PageTile(field: "c"),                // row 3
+            PageTile(field: "d"),                // row 3
+            PageTile(field: "e"),                // row 4
+        ])
+
+        let upright = page.rows(columns: 2).map { $0.map(\.field) }
+        XCTAssertEqual(upright, [["a"], ["b"], ["c", "d"], ["e"]])
+
+        // Sideways there is room for four units.
+        let sideways = page.rows(columns: 4).map { $0.map(\.field) }
+        XCTAssertEqual(sideways, [["a", "b", "c"], ["d", "e"]])
+
+        for columns in 1...4 {
+            let rows = page.rows(columns: columns)
+            XCTAssertEqual(rows.flatMap { $0 }, page.tiles, "columns \(columns)")
+            for row in rows {
+                XCTAssertLessThanOrEqual(row.reduce(0) { $0 + min($1.size.units, columns) }, columns)
+                XCTAssertFalse(row.isEmpty)
+            }
+        }
+        XCTAssertEqual(CustomPage(title: "Empty").rows(columns: 2), [])
+    }
+
+    func testPackingByUnits() {
+        XCTAssertEqual(TilePacking.rows(units: [1, 2, 1, 1, 1], columns: 2), [[0], [1], [2, 3], [4]])
+        XCTAssertEqual(TilePacking.rows(units: [1, 2, 1, 1, 1], columns: 4), [[0, 1, 2], [3, 4]])
+        XCTAssertEqual(TilePacking.rows(units: [2, 2, 2], columns: 4), [[0, 1], [2]])
+        // Wider than the grid, or nonsense: a tile still gets a place.
+        XCTAssertEqual(TilePacking.rows(units: [2, 0, 5], columns: 1), [[0], [1], [2]])
+        XCTAssertEqual(TilePacking.rows(units: [1, 1], columns: 0), [[0], [1]])
+        XCTAssertEqual(TilePacking.rows(units: [], columns: 2), [])
+    }
+
+    func testALayoutSurvivesSavingAndLoading() throws {
+        var layout = PageLayout.sample
+        layout.toggleSize(ofTile: layout.pages[0].tiles[1].id, onPage: layout.pages[0].id)
+
+        let loaded = try PageLayout(data: layout.encoded())
+        XCTAssertEqual(loaded, layout)
+        XCTAssertEqual(loaded.version, PageLayout.currentVersion)
+    }
+
+    func testANewerOrBrokenSaveIsRefused() throws {
+        var newer = PageLayout()
+        newer.version = PageLayout.currentVersion + 1
+        XCTAssertThrowsError(try PageLayout(data: JSONEncoder().encode(newer)))
+        XCTAssertThrowsError(try PageLayout(data: Data("not json".utf8)))
+    }
+
+    func testTheSampleOnlyNamesValuesTheAppHas() throws {
+        let known = Set(try Rules.bundled().addingStandardFields().fields.map(\.name))
+            .union([BoostEstimate.field.name])
+        let sample = PageLayout.sample
+        XCTAssertEqual(sample.pages.map(\.title), ["Engine", "Transmission"])
+        for page in sample.pages {
+            XCTAssertFalse(page.tiles.isEmpty)
+            for tile in page.tiles {
+                XCTAssertTrue(known.contains(tile.field), tile.field)
+            }
+        }
+    }
+}

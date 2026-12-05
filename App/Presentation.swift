@@ -58,6 +58,19 @@ enum Presentation {
         styles[field.name]?.title ?? field.name
     }
 
+    /// How full a bar for the value should be, 0 to 1, for the values that have a
+    /// natural full scale: the percentages that run 0 to 100, and engine speed.
+    static func fraction(for field: Field, value: Double) -> Double? {
+        switch field.name {
+        case "load", "throttle", "throttle_rel", "throttle_e", "accel_pedal", "accel_pedal_g":
+            return min(max(value / 100, 0), 1)
+        case "rpm":
+            return min(max(value / 6000, 0), 1)
+        default:
+            return nil
+        }
+    }
+
     static func twoDigits(_ number: Int) -> String {
         number < 10 ? "0\(number)" : "\(number)"
     }

@@ -1,7 +1,8 @@
 #!/bin/bash
 # Boots a Simulator, installs the app and saves one screenshot per screen, using the
-# app's -demo, -tab and -landscape launch arguments (see App/LaunchOptions.swift). The
-# demo adapter replays one captured pass, so no radio and no truck are involved.
+# app's launch arguments (-demo, -tab, -landscape, -samplepages, -page, -edit; see
+# App/LaunchOptions.swift). The demo adapter replays one captured pass, so no radio and
+# no truck are involved.
 #
 # Usage: ci/screenshots.sh <simulator udid> <path to Pin16.app> <output directory>
 set -euo pipefail
@@ -43,13 +44,22 @@ xcrun simctl ui "$udid" appearance dark
 shot Dash 10 -demo
 shot DashLandscape 12 -demo -landscape
 
+# The owner's own pages, filled in with a sample layout: as shown, while being arranged,
+# sideways, and the card that adds one.
+shot Page 10 -demo -samplepages -page 1
+shot PageEdit 10 -demo -samplepages -page 1 -edit
+shot PageLandscape 12 -demo -samplepages -page 2 -landscape
+shot PageNew 10 -demo -samplepages -page 3
+
 # simctl saves the screen the way the phone holds it, so a sideways interface comes out
 # lying on its side. Stand it up.
-width=$(sips -g pixelWidth "$out/DashLandscape.png" | awk '/pixelWidth/ {print $2}')
-height=$(sips -g pixelHeight "$out/DashLandscape.png" | awk '/pixelHeight/ {print $2}')
-if [ "$height" -gt "$width" ]; then
-    sips -r 270 "$out/DashLandscape.png" >/dev/null
-fi
+for name in DashLandscape PageLandscape; do
+    width=$(sips -g pixelWidth "$out/$name.png" | awk '/pixelWidth/ {print $2}')
+    height=$(sips -g pixelHeight "$out/$name.png" | awk '/pixelHeight/ {print $2}')
+    if [ "$height" -gt "$width" ]; then
+        sips -r 270 "$out/$name.png" >/dev/null
+    fi
+done
 
 xcrun simctl ui "$udid" appearance light
 ls -l "$out"
