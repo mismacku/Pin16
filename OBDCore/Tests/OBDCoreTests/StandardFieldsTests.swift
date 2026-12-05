@@ -17,12 +17,12 @@ final class StandardFieldsTests: XCTestCase {
 
         XCTAssertEqual(combined.fields.count, rules.fields.count + StandardFields.all.count)
         XCTAssertEqual(Array(combined.fields.prefix(rules.fields.count)), rules.fields)
-        XCTAssertEqual(combined.polls.last?.key, "0133")
+        XCTAssertEqual(combined.polls.suffix(3).map(\.key), ["0133", "0134", "0138"])
 
         // Adding twice changes nothing, and a name the rules already have wins.
         XCTAssertEqual(combined.addingStandardFields(), combined)
         let own = Field(name: "baro", poll: "2101", byteOffset: 3)
-        XCTAssertEqual(Rules(fields: [own]).addingStandardFields().fields, [own])
+        XCTAssertEqual(Rules(fields: [own]).addingStandardFields().fields, [own] + StandardFields.airFuel)
     }
 
     func testTheBarometerReadsThroughTheSession() async throws {
@@ -37,7 +37,7 @@ final class StandardFieldsTests: XCTestCase {
         XCTAssertTrue(transport.sent.contains("0133"))
 
         let values = rules.decode(result.blocks)
-        XCTAssertEqual(values.count, 31)
+        XCTAssertEqual(values.count, rules.fields.count)
         let kilopascals = try XCTUnwrap(values["baro"])
         XCTAssertEqual(kilopascals, 81, accuracy: 1e-9)
 
@@ -45,6 +45,37 @@ final class StandardFieldsTests: XCTestCase {
         XCTAssertEqual(shown.unit, "inHg")
         XCTAssertEqual(shown.value, 23.92, accuracy: 0.005)
         await session.stop()
+    }
+
+    func testLambdaAndAirFuelRatioComeFromTheAirFuelSensors() async throws {
+        func field(_ name: String) throws -> Field {
+            try XCTUnwrap(StandardFields.all.first { $0.name == name }, name)
+        }
+        // 0x8000 is lambda 1: 14.7 to 1.
+        XCTAssertEqual(try XCTUnwrap(field("lambda_b1").extract([0x34, 0x80, 0x00, 0x80, 0x00])), 1.0, accuracy: 1e-9)
+        XCTAssertEqual(try XCTUnwrap(field("afr_b1").extract([0x34, 0x80, 0x00, 0x80, 0x00])), 14.7, accuracy: 1e-9)
+        // Rich, as under boost: lambda 0.80 is 11.76 to 1.
+        XCTAssertEqual(try XCTUnwrap(field("lambda_b2").extract([0x38, 0x66, 0x66, 0x7A, 0x00])), 0.8, accuracy: 0.0001)
+        XCTAssertEqual(try XCTUnwrap(field("afr_b2").extract([0x38, 0x66, 0x66, 0x7A, 0x00])), 11.76, accuracy: 0.001)
+        // Lean, as in a fuel cut: the top of the range is just under lambda 2.
+        XCTAssertEqual(try XCTUnwrap(field("lambda_b1").extract([0x34, 0xFF, 0xFF, 0x80, 0x00])), 2.0, accuracy: 0.0001)
+        // A reply cut short gives nothing.
+        XCTAssertNil(try field("lambda_b1").extract([0x34, 0x80]))
+
+        // Through the session, from the demo adapter's steady cruise.
+        let session = ELM327Session(transport: DemoAdapter.makeTransport())
+        try await session.start()
+        let rules = try Rules.bundled().addingStandardFields()
+        let values = rules.decode(await session.readBlocks(rules.polls).blocks)
+        XCTAssertEqual(try XCTUnwrap(values["lambda_b1"]), 0.9998, accuracy: 0.0001)
+        XCTAssertEqual(try XCTUnwrap(values["lambda_b2"]), 1.0001, accuracy: 0.0001)
+        XCTAssertEqual(try XCTUnwrap(values["afr_b1"]), 14.70, accuracy: 0.005)
+        XCTAssertEqual(try XCTUnwrap(values["afr_b2"]), 14.70, accuracy: 0.005)
+        await session.stop()
+
+        // Shown as they are: neither is a unit the imperial conversion touches.
+        XCTAssertEqual(ImperialUnits.convert(14.7, unit: try field("afr_b1").unit).value, 14.7)
+        XCTAssertEqual(ImperialUnits.convert(0.85, unit: try field("lambda_b1").unit).value, 0.85)
     }
 
     func testTheDemoAdapterAnswersOnlyTheStandardRequestsItKnows() {

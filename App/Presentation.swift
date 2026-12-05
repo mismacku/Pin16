@@ -34,6 +34,10 @@ enum Presentation {
         "trim_b2": Style(title: "Long trim, bank 2", decimals: 1),
         "short_trim_b1": Style(title: "Short trim, bank 1", decimals: 1),
         "short_trim_b2": Style(title: "Short trim, bank 2", decimals: 1),
+        "afr_b1": Style(title: "Air-fuel ratio, bank 1", decimals: 2),
+        "afr_b2": Style(title: "Air-fuel ratio, bank 2", decimals: 2),
+        "lambda_b1": Style(title: "Lambda, bank 1", decimals: 3),
+        "lambda_b2": Style(title: "Lambda, bank 2", decimals: 3),
         "o2_voltage": Style(title: "O2 sensor", decimals: 3),
         "cat_temp_1": Style(title: "Catalyst 1", decimals: 0),
         "cat_temp_2": Style(title: "Catalyst 2", decimals: 0),
@@ -49,7 +53,7 @@ enum Presentation {
     static let order: [String] = [
         "speed", "rpm", "coolant", "atf_temp", "gear_bits", "gear_commanded", "lockup", "load",
         "throttle", "boost", "accel_pedal", "maf", "iat", "advance", "trim_b1", "trim_b2",
-        "short_trim_b1", "short_trim_b2", "o2_voltage", "cat_temp_1", "cat_temp_2", "battery",
+        "short_trim_b1", "short_trim_b2", "afr_b1", "afr_b2", "lambda_b1", "lambda_b2", "o2_voltage", "cat_temp_1", "cat_temp_2", "battery",
         "baro", "runtime", "cam_target_b1", "cam_advance_b1", "cam_target_b2", "cam_advance_b2",
         "throttle_rel", "throttle_e", "accel_pedal_g", "iat_dup",
     ]

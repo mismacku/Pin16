@@ -129,12 +129,16 @@ final class CaptureTests: XCTestCase {
         XCTAssertEqual(CaptureGroups.all.first { $0.id == "misfire-monitor" }?.polls.count, 7)
     }
 
-    func testTheStandardGroupsAreExactlyTheBlocksTheAppDecodes() throws {
-        let rules = try Rules.bundled().addingStandardFields()
+    func testTheStandardGroupsAreTheRulesFilesBlocksAndTheBarometer() throws {
+        let fromFile = try Rules.bundled().polls
         let standard = CaptureGroups.polls(for: CaptureGroups.standard)
-        XCTAssertEqual(Set(standard), Set(rules.polls))
-        XCTAssertEqual(standard.count, rules.polls.count)
+        XCTAssertEqual(Set(standard), Set(fromFile).union([Poll(key: "0133")!]))
+        XCTAssertEqual(standard.count, fromFile.count + 1)
         XCTAssertEqual(standard.first?.key, "2101")
+
+        // Every block the app decodes can be ticked: the air-fuel sensors' two are a group.
+        let everything = CaptureGroups.polls(for: Set(CaptureGroups.all.map(\.id)))
+        XCTAssertTrue(Set(try Rules.bundled().addingStandardFields().polls).isSubset(of: Set(everything)))
 
         // Ticking more adds their blocks after, each once, in the catalogue's order.
         let more = CaptureGroups.polls(for: CaptureGroups.standard.union(["misfire", "knock"]))

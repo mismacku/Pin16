@@ -20,10 +20,14 @@ public enum DemoAdapter {
         "21AD": "ad0000c000411cec00c0010a21fd",
     ]
 
-    /// Standard service `01` requests from the same drive, by request: the reply data,
-    /// starting with the echoed PID. `0133` is barometric pressure, 0x51 = 81 kPa.
+    /// Standard service `01` requests, by request: the reply data, starting with the
+    /// echoed PID. `0133` is barometric pressure, 0x51 = 81 kPa. `0134` and `0138` are
+    /// the two air-fuel sensors at a steady cruise: lambda 0.9998 and 1.0001, with no
+    /// sensor current.
     public static let capturedPIDs: [String: String] = [
         "0133": "3351",
+        "0134": "347ffb8000",
+        "0138": "3880048000",
     ]
 
     /// A made-up VIN for the demo. It is not a real vehicle's.
