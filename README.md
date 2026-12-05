@@ -23,12 +23,6 @@ request has to pass an allowlist of read-only services before it leaves the phon
 * **Codes**: stored, pending and permanent fault codes, the VIN and the calibration ids.
 * **Log**: every command sent and every reply, which can be shared as text.
 
-## Status
-
-It builds, and it runs in the iOS Simulator on a built-in demo adapter that replays data
-captured from the truck. It has not yet been tried with a real adapter, on a phone, or
-in the truck.
-
 ## Using it
 
 1. Plug the adapter in and turn the ignition on.
