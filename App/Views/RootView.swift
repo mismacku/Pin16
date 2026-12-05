@@ -5,6 +5,7 @@ struct RootView: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var pages: PageStore
     @EnvironmentObject private var recordings: RecordingStore
+    @EnvironmentObject private var settings: AppSettings
     @Environment(\.scenePhase) private var scenePhase
     @State private var tab: LaunchOptions.Tab
     /// The Dash tab's page: 0 is the Dash, 1 the first custom page.
@@ -54,6 +55,10 @@ struct RootView: View {
         .onChange(of: scenePhase, initial: true) { _, phase in
             // Behind another app or with the phone locked, a recording carries on.
             model.setInBackground(phase == .background)
+            // Opened, or brought back to the front: go back to the adapter used last.
+            if phase == .active && settings.autoConnect && !options.demo {
+                model.connectAutomatically()
+            }
         }
         .onChange(of: model.isConnected) { _, connected in
             // Keep the screen on while the phone is being used as a gauge.

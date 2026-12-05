@@ -19,6 +19,10 @@ final class AppModel: ObservableObject {
     /// The recording being played back, by name, while the link is a replay and not the
     /// truck or the built-in demo data.
     @Published private(set) var replaying: String?
+    /// True while the app is waiting, without having been asked, for the adapter used
+    /// last to come into range. The link still reads as not connected, and anything the
+    /// owner starts instead takes over.
+    @Published private(set) var isWaitingForAdapter = false
     @Published private(set) var adapterName = ""
     @Published private(set) var voltage: Double?
 
@@ -72,6 +76,9 @@ final class AppModel: ObservableObject {
     private var capture: CaptureWriter?
     /// The app is out of sight: behind another app, or the phone is locked.
     private var isInBackground = false
+    /// Set when the owner disconnects from the truck by hand, so the app does not go
+    /// straight back to it by itself.
+    private var heldOff = false
     /// The values on the screen in front, or nil for the built-in Dash's (see `watch`).
     private var watchedFields: Set<String>?
     /// Lay `SampleDrive` over the demo's values. For screenshots.
@@ -118,14 +125,33 @@ final class AppModel: ObservableObject {
         connect(to: transport, demo: true, replaying: name)
     }
 
-    private func connect(to transport: OBDTransport, demo: Bool, replaying name: String?) {
+    /// Goes back to the adapter used last without being asked: the app calls this when
+    /// it opens and when it comes back to the front. It waits quietly until the adapter
+    /// is in range, and shows nothing if that never happens.
+    ///
+    /// Nothing happens before the first connection by hand (there is no adapter to go
+    /// back to), or once the owner has disconnected from the truck by hand, until they
+    /// connect again or the app is next opened.
+    func connectAutomatically() {
+        guard !isWaitingForAdapter, !heldOff, !isInBackground, let known = BLETransport.remembered else { return }
+        connect(to: BLETransport(waitingFor: known), demo: false, replaying: nil, quietly: true)
+    }
+
+    private func connect(to transport: OBDTransport, demo: Bool, replaying name: String?, quietly: Bool = false) {
         switch link {
         case .connecting, .connected:
             return
         case .disconnected, .failed:
             break
         }
-        link = .connecting
+        // Whatever is asked for takes over from waiting for the adapter.
+        stopWaiting()
+        if quietly {
+            isWaitingForAdapter = true
+        } else {
+            heldOff = false
+            link = .connecting
+        }
         replaying = name
 
         let session = ELM327Session(transport: transport)
@@ -144,6 +170,7 @@ final class AppModel: ObservableObject {
                 guard self.session === session else { return } // disconnected meanwhile
                 self.adapterName = (try? await session.adapterIdentity()) ?? ""
                 self.voltage = try? await session.adapterVoltage()
+                self.isWaitingForAdapter = false
                 self.link = .connected(demo: demo)
                 self.startPolling(session)
             } catch {
@@ -151,12 +178,39 @@ final class AppModel: ObservableObject {
                 await session.stop()
                 self.session = nil
                 self.replaying = nil
-                self.link = .failed(error.localizedDescription)
+                if quietly {
+                    // Nobody asked, so there is nothing to report.
+                    self.isWaitingForAdapter = false
+                } else {
+                    self.link = .failed(error.localizedDescription)
+                }
             }
         }
     }
 
+    /// Gives up waiting for the adapter, if the app was.
+    private func stopWaiting() {
+        guard isWaitingForAdapter else { return }
+        isWaitingForAdapter = false
+        let closing = session
+        session = nil
+        Task {
+            await closing?.stop()
+        }
+    }
+
+    /// Closes the link because the owner asked. After leaving the truck this way the app
+    /// does not go back to it by itself (see `connectAutomatically`).
     func disconnect() {
+        if case .connected(let demo) = link, !demo {
+            heldOff = true
+        }
+        close()
+    }
+
+    /// Closes the link, whoever asked.
+    private func close() {
+        stopWaiting()
         stopRecording()
         pollTask?.cancel()
         pollTask = nil
@@ -224,6 +278,11 @@ final class AppModel: ObservableObject {
     /// and takes every read; with no recording, reading stops until the app is back.
     func setInBackground(_ hidden: Bool) {
         isInBackground = hidden
+        if hidden {
+            // Waiting is for when the app is in front. Out of sight it would take the
+            // adapter's one connection every time the phone came near the truck.
+            stopWaiting()
+        }
     }
 
     /// Tells the link which values are on the screen in front, so the blocks that carry
@@ -410,7 +469,7 @@ final class AppModel: ObservableObject {
             if failedReads >= Self.failedReadLimit {
                 let reason = problem ?? "The ECU stopped answering."
                 stopRecording(problem: reason)
-                disconnect()
+                close()
                 link = .failed(reason)
             }
             return false

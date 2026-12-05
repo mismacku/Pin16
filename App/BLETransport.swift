@@ -10,7 +10,22 @@ import OBDCore
 /// so an adapter with a different layout (FFE0/FFE1, 18F0) works too.
 ///
 /// A Bluetooth LE adapter is not paired in iOS Settings; the app connects to it directly.
+///
+/// There are two ways to find it. Asked by the owner, the transport searches for any
+/// adapter with a known name and gives up after `connectTimeout`. Given the adapter used
+/// last (`waitingFor:`), it asks iOS for a connection to that one alone and waits for as
+/// long as it takes: such a request costs next to nothing and completes when the adapter
+/// comes into range, which is what connecting without being asked needs.
 final class BLETransport: NSObject, OBDTransport, @unchecked Sendable {
+
+    /// Where the adapter that last connected is kept between launches.
+    private static let rememberedKey = "lastAdapter"
+
+    /// The adapter that last connected, as iOS identifies it on this phone. Nil until
+    /// the app has connected once.
+    static var remembered: UUID? {
+        UserDefaults.standard.string(forKey: rememberedKey).flatMap { UUID(uuidString: $0) }
+    }
 
     /// Advertised names this app will connect to (upper case, matched by prefix).
     static let namePrefixes = ["VEEPEAK", "OBDII", "OBD2", "OBDBLE", "VLINK", "IOS-VLINK"]
@@ -23,6 +38,8 @@ final class BLETransport: NSObject, OBDTransport, @unchecked Sendable {
     private let incomingContinuation: AsyncStream<Data>.Continuation
     private let queue = DispatchQueue(label: "Pin16.BLETransport")
     private let connectTimeout: TimeInterval
+    /// The one adapter to wait for, instead of searching.
+    private let known: UUID?
 
     // Everything below is touched only on `queue`.
     private var central: CBCentralManager?
@@ -31,11 +48,15 @@ final class BLETransport: NSObject, OBDTransport, @unchecked Sendable {
     private var connectContinuation: CheckedContinuation<Void, Error>?
     private var servicesPending = 0
 
-    init(connectTimeout: TimeInterval = 20) {
+    /// - Parameters:
+    ///   - connectTimeout: How long a search may take. Not used when waiting for `known`.
+    ///   - known: Wait for this adapter alone, without a time limit, instead of searching.
+    init(connectTimeout: TimeInterval = 20, waitingFor known: UUID? = nil) {
         let (stream, continuation) = AsyncStream.makeStream(of: Data.self)
         self.incoming = stream
         self.incomingContinuation = continuation
         self.connectTimeout = connectTimeout
+        self.known = known
         super.init()
     }
 
@@ -47,6 +68,8 @@ final class BLETransport: NSObject, OBDTransport, @unchecked Sendable {
                 self.connectContinuation = continuation
                 // Creating the manager starts Bluetooth; scanning begins once it reports poweredOn.
                 self.central = CBCentralManager(delegate: self, queue: self.queue)
+                // Waiting for the known adapter ends when the caller disconnects.
+                guard self.known == nil else { return }
                 self.queue.asyncAfter(deadline: .now() + self.connectTimeout) { [weak self] in
                     self?.finishConnect(throwing: OBDError.transport(
                         "No adapter found. Check that it is plugged in, the ignition is on, and no other app is connected to it."))
@@ -105,6 +128,10 @@ final class BLETransport: NSObject, OBDTransport, @unchecked Sendable {
             }
             continuation.resume(throwing: error)
         } else {
+            if let peripheral = peripheral {
+                // Remembered so the app can go straight back to it next time.
+                UserDefaults.standard.set(peripheral.identifier.uuidString, forKey: Self.rememberedKey)
+            }
             continuation.resume()
         }
     }
@@ -143,8 +170,20 @@ extension BLETransport: CBCentralManagerDelegate {
         switch central.state {
         case .poweredOn:
             guard connectContinuation != nil, peripheral == nil else { return }
-            // No service filter: not every adapter advertises its serial service.
-            central.scanForPeripherals(withServices: nil, options: nil)
+            guard let known = known else {
+                // No service filter: not every adapter advertises its serial service.
+                central.scanForPeripherals(withServices: nil, options: nil)
+                return
+            }
+            guard let adapter = central.retrievePeripherals(withIdentifiers: [known]).first else {
+                finishConnect(throwing: OBDError.transport("This phone no longer knows the adapter used last."))
+                return
+            }
+            // A connection request has no time limit: iOS completes it when the adapter
+            // comes into range.
+            self.peripheral = adapter
+            adapter.delegate = self
+            central.connect(adapter, options: nil)
         case .poweredOff:
             finishConnect(throwing: OBDError.transport("Bluetooth is off."))
         case .unauthorized:
