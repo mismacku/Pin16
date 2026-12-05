@@ -38,6 +38,19 @@ struct CodesView: View {
                         Label("Clear codes", systemImage: "trash")
                     }
                     .disabled(!canUseTheTruck)
+                    // On the button, so the question appears beside what was tapped.
+                    .confirmationDialog("Clear the fault codes?", isPresented: $isConfirmingClear, titleVisibility: .visible) {
+                        Button("Clear codes", role: .destructive) {
+                            Task {
+                                await model.clearCodes()
+                                // Readiness, the freeze frame and the test results all changed.
+                                diagnostics.forget()
+                            }
+                        }
+                        Button("Cancel", role: .cancel) {}
+                    } message: {
+                        Text(clearWarning)
+                    }
 
                     if !model.codesMessage.isEmpty {
                         Text(model.codesMessage)
@@ -78,18 +91,6 @@ struct CodesView: View {
             .navigationDestination(for: DiagnosticsScreen.self) { screen in
                 destination(screen)
             }
-            .confirmationDialog("Clear the fault codes?", isPresented: $isConfirmingClear, titleVisibility: .visible) {
-                Button("Clear codes", role: .destructive) {
-                    Task {
-                        await model.clearCodes()
-                        // Readiness, the freeze frame and the test results all changed.
-                        diagnostics.forget()
-                    }
-                }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text(clearWarning)
-            }
         }
     }
 
@@ -109,9 +110,9 @@ struct CodesView: View {
     /// What the owner agrees to. A running engine is mentioned because the ECU may then
     /// refuse; the app does not stop the attempt.
     private var clearWarning: String {
-        var text = "The engine computer forgets its stored and pending codes, the freeze frame and its monitors' test results, and the check-engine light goes out. "
+        var text = "Stored and pending codes, the freeze frame and the monitors' test results are erased, and the check-engine light goes out. "
             + "Readiness starts over, so an emissions test can fail until the truck has checked itself again. "
-            + "A fault that is still there sets its code again, and permanent codes stay until the truck clears them itself. "
+            + "A fault that is still there sets its code again. Permanent codes stay. "
             + "Do it with the ignition on and the engine stopped."
         if (model.values["rpm"] ?? 0) > 300 {
             text += " The engine is running now, so the truck may refuse."
