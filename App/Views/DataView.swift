@@ -51,7 +51,7 @@ struct LinkCard: View {
                 Text(title)
                     .font(.headline)
                 Spacer()
-                if model.isConnected && model.passesPerSecond > 0 {
+                if model.isConnected && model.updatesPerSecond > 0 {
                     Text(rate)
                         .font(.caption)
                         .foregroundStyle(Color.secondary)
@@ -105,7 +105,7 @@ struct LinkCard: View {
     }
 
     private var rate: String {
-        model.passesPerSecond.formatted(.number.precision(.fractionLength(1))) + " passes/s"
+        model.updatesPerSecond.formatted(.number.precision(.fractionLength(1))) + " updates/s"
     }
 
     private var color: Color {

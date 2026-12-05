@@ -13,17 +13,18 @@ struct DashPager: View {
     @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     /// 0 is the Dash, 1 the first custom page, and one past the last page the add card.
-    @State private var selection: Int
+    /// `RootView` keeps it, so it can tell the link which values are in front.
+    @Binding var selection: Int
     /// The page just made with the add card. It opens ready for arranging.
     @State private var newPage: UUID?
 
     private let startPage: Int
     private let startInEditing: Bool
 
-    init(startPage: Int = 0, startInEditing: Bool = false) {
+    init(selection: Binding<Int>, startPage: Int = 0, startInEditing: Bool = false) {
+        _selection = selection
         self.startPage = startPage
         self.startInEditing = startInEditing
-        _selection = State(initialValue: startPage)
     }
 
     private var isSideways: Bool { verticalSizeClass == .compact }

@@ -46,10 +46,11 @@ struct LogView: View {
         }
     }
 
-    /// What is on screen as text, oldest first, for sharing.
+    /// What is on screen as text, oldest first, for sharing. Each line starts with the
+    /// time to the millisecond, which shows where a request's time goes.
     private var transcript: String {
         store.shown
-            .map { "\($0.date.ISO8601Format()) \($0.direction.rawValue.uppercased()) \($0.text)" }
+            .map(\.line)
             .joined(separator: "\n")
     }
 }

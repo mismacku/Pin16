@@ -619,8 +619,8 @@ private struct DashStatusRow: View {
     var body: some View {
         HStack(spacing: 8) {
             DashStatusLabel()
-            if model.passesPerSecond > 0 {
-                Text(model.passesPerSecond.formatted(.number.precision(.fractionLength(1))) + " passes/s")
+            if model.updatesPerSecond > 0 {
+                Text(model.updatesPerSecond.formatted(.number.precision(.fractionLength(1))) + " updates/s")
                     .font(.footnote)
                     .foregroundStyle(Color.secondary)
                     .lineLimit(1)

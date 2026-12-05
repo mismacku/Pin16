@@ -7,73 +7,154 @@ final class PollScheduleTests: XCTestCase {
         keys.compactMap { Poll(key: $0) }
     }
 
-    func testTheFirstPassReadsEverythingThenFastPlusOneSlowInTurn() {
-        let all = polls("2101", "2103", "2104", "2125", "2185", "0133")
-        var schedule = PollSchedule(polls: all, fast: Set(polls("2101", "2125", "2185")))
-
-        XCTAssertEqual(schedule.fast.map(\.key), ["2101", "2125", "2185"])
-        XCTAssertEqual(schedule.slow.map(\.key), ["2103", "2104", "0133"])
-
-        // Everything once, fast blocks first.
-        XCTAssertEqual(schedule.next().map(\.key), ["2101", "2125", "2185", "2103", "2104", "0133"])
-        // Then the fast blocks every pass and the slow ones one at a time, round and round.
-        XCTAssertEqual(schedule.next().map(\.key), ["2101", "2125", "2185", "2103"])
-        XCTAssertEqual(schedule.next().map(\.key), ["2101", "2125", "2185", "2104"])
-        XCTAssertEqual(schedule.next().map(\.key), ["2101", "2125", "2185", "0133"])
-        XCTAssertEqual(schedule.next().map(\.key), ["2101", "2125", "2185", "2103"])
+    /// The first call's blocks, then the next `count` reads by key.
+    private func run(_ schedule: inout PollSchedule, _ count: Int) -> [String] {
+        (0..<count).flatMap { _ in schedule.next().map(\.key) }
     }
 
-    func testEverySlowBlockComesRoundWithinOneCycle() {
-        let all = polls("2101", "2103", "2104", "2105", "2151", "2182", "21AD", "0133")
-        var schedule = PollSchedule(polls: all, fast: Set(polls("2101")))
+    func testTheFirstCallReadsEverythingThenOneAtATime() {
+        let all = polls("2101", "2103", "2125", "0133")
+        var schedule = PollSchedule(polls: all, engine: all[0], watched: Set(all))
+        XCTAssertEqual(schedule.next(), all)
+        for _ in 0..<20 {
+            XCTAssertEqual(schedule.next().count, 1)
+        }
+    }
+
+    /// The built-in Dash: engine, gear and lock-up on screen, everything else not.
+    func testTheEngineBlockTakesEveryOtherReadAndTheOthersTakeTurns() {
+        let all = polls("2101", "2103", "2104", "2125", "2185", "0133")
+        var schedule = PollSchedule(polls: all, engine: all[0], watched: Set(polls("2101", "2125", "2185")))
         _ = schedule.next()
 
-        var seen = Set<String>()
-        for _ in 0..<schedule.slow.count {
-            let pass = schedule.next()
-            XCTAssertEqual(pass.count, 2)
-            XCTAssertEqual(pass.first?.key, "2101")
-            seen.insert(pass[1].key)
+        XCTAssertEqual(run(&schedule, 18), [
+            "2101", "2125", "2101", "2185", "2101", "2103",
+            "2101", "2125", "2101", "2185", "2101", "2104",
+            "2101", "2125", "2101", "2185", "2101", "0133",
+        ])
+    }
+
+    func testEveryUnwatchedBlockStillComesRound() {
+        let all = polls("2101", "2103", "2104", "2105", "2151", "2125", "2185", "2182", "21AD", "0133")
+        var schedule = PollSchedule(polls: all, engine: all[0], watched: Set(polls("2101", "2125", "2185")))
+        _ = schedule.next()
+
+        // Seven unwatched blocks, one in every six reads.
+        let reads = run(&schedule, 42)
+        XCTAssertEqual(reads.filter { $0 == "2101" }.count, 21)
+        XCTAssertEqual(reads.filter { $0 == "2125" }.count, 7)
+        XCTAssertEqual(reads.filter { $0 == "2185" }.count, 7)
+        for key in ["2103", "2104", "2105", "2151", "2182", "21AD", "0133"] {
+            XCTAssertEqual(reads.filter { $0 == key }.count, 1, key)
         }
-        XCTAssertEqual(seen, Set(schedule.slow.map(\.key)))
     }
 
-    func testWithNoFastOrNoSlowBlocksEveryPassReadsEverything() {
-        let all = polls("2101", "2103", "2104")
-
-        var none = PollSchedule(polls: all, fast: [])
-        XCTAssertEqual(none.next(), all)
-        XCTAssertEqual(none.next(), all)
-
-        var every = PollSchedule(polls: all, fast: Set(all))
-        XCTAssertEqual(every.next(), all)
-        XCTAssertEqual(every.next(), all)
+    /// The Data tab: everything on screen.
+    func testWithEverythingWatchedTheEngineStillTakesEveryOtherRead() {
+        let all = polls("2101", "2103", "2125", "0133")
+        var schedule = PollSchedule(polls: all, engine: all[0], watched: Set(all))
+        _ = schedule.next()
+        XCTAssertEqual(run(&schedule, 8), ["2101", "2103", "2101", "2125", "2101", "0133", "2101", "2103"])
     }
 
-    func testTheBundledRulesGiveThreeFastBlocks() throws {
+    /// A page of nothing but engine values.
+    func testWithOnlyTheEngineWatchedItTakesThreeReadsInFour() {
+        let all = polls("2101", "2103", "2125")
+        var schedule = PollSchedule(polls: all, engine: all[0], watched: Set(polls("2101")))
+        _ = schedule.next()
+        XCTAssertEqual(run(&schedule, 8), ["2101", "2101", "2101", "2103", "2101", "2101", "2101", "2125"])
+
+        var alone = PollSchedule(polls: polls("2101"), engine: all[0], watched: Set(polls("2101")))
+        _ = alone.next()
+        XCTAssertEqual(run(&alone, 3), ["2101", "2101", "2101"])
+    }
+
+    /// A page with no engine values: the engine block waits with the unwatched ones.
+    func testWithTheEngineOffScreenTheWatchedBlocksShareTheReads() {
+        let all = polls("2101", "2103", "2125", "2185")
+        var schedule = PollSchedule(polls: all, engine: all[0], watched: Set(polls("2125", "2185")))
+        _ = schedule.next()
+        XCTAssertEqual(run(&schedule, 6), ["2125", "2185", "2101", "2125", "2185", "2103"])
+    }
+
+    func testWithNothingWatchedEveryBlockTakesItsTurn() {
+        let all = polls("2101", "2103", "2125")
+        var schedule = PollSchedule(polls: all, engine: all[0])
+        _ = schedule.next()
+        XCTAssertEqual(run(&schedule, 6), ["2101", "2103", "2125", "2101", "2103", "2125"])
+
+        var empty = PollSchedule(polls: [], engine: all[0], watched: Set(all))
+        XCTAssertEqual(empty.next(), [])
+        XCTAssertEqual(empty.next(), [])
+    }
+
+    func testChangingWhatIsWatchedTakesEffectOnTheNextRead() {
+        let all = polls("2101", "2103", "2125", "2185", "21AD")
+        var schedule = PollSchedule(polls: all, engine: all[0], watched: Set(polls("2101", "2125", "2185")))
+        _ = schedule.next()
+        XCTAssertEqual(run(&schedule, 4), ["2101", "2125", "2101", "2185"])
+
+        // A page showing cam timing opens.
+        schedule.watched = Set(polls("2101", "21AD"))
+        XCTAssertEqual(run(&schedule, 6), ["2101", "21AD", "2101", "2103", "2101", "21AD"])
+
+        // An engine block the rules do not have is no engine block.
+        let stranger = PollSchedule(polls: all, engine: Poll(key: "21FF"))
+        XCTAssertNil(stranger.engine)
+    }
+
+    func testTheBundledRules() throws {
         let rules = try Rules.bundled().addingStandardFields()
-        let driving: Set<String> = [
-            "rpm", "load", "throttle", "maf", "speed", "gear_bits", "gear_commanded", "lockup",
-        ]
-        let fast = rules.polls(for: driving)
-        XCTAssertEqual(Set(fast.map(\.key)), ["2101", "2125", "2185"])
+        let engine = try XCTUnwrap(rules.polls(for: ["rpm"]).first)
+        XCTAssertEqual(engine.key, "2101")
 
-        var schedule = PollSchedule(polls: rules.polls, fast: fast)
+        let dash: Set<String> = ["rpm", "load", "throttle", "maf", "speed", "gear_bits", "gear_commanded", "lockup"]
+        XCTAssertEqual(Set(rules.polls(for: dash).map(\.key)), ["2101", "2125", "2185"])
+        // A name the rules do not have, or a value worked out on the phone, asks for nothing.
+        XCTAssertEqual(rules.polls(for: ["no_such_field", "boost"]), [])
+
+        var schedule = PollSchedule(polls: rules.polls, engine: engine, watched: rules.polls(for: dash))
         XCTAssertEqual(schedule.next().count, rules.polls.count)
-        XCTAssertEqual(schedule.next().count, 4)
-        XCTAssertEqual(schedule.slow.count, rules.polls.count - 3)
-
-        // A name the rules do not have asks for nothing.
-        XCTAssertEqual(rules.polls(for: ["no_such_field"]), [])
+        let reads = run(&schedule, 60)
+        XCTAssertEqual(reads.filter { $0 == "2101" }.count, 30)
+        XCTAssertEqual(Set(reads), Set(rules.polls.map(\.key)))
     }
 
     func testEveryScheduledRequestIsStillOnTheReadOnlyList() throws {
         let rules = try Rules.bundled().addingStandardFields()
-        var schedule = PollSchedule(polls: rules.polls, fast: rules.polls(for: ["rpm"]))
-        for _ in 0..<20 {
+        var schedule = PollSchedule(polls: rules.polls, engine: rules.polls(for: ["rpm"]).first,
+                                    watched: rules.polls(for: ["rpm", "lockup"]))
+        for _ in 0..<60 {
             for poll in schedule.next() {
                 XCTAssertNoThrow(try ReadOnlyPolicy.check(request: poll.request))
             }
         }
+    }
+
+    func testTheRateMeterAveragesTheGapsBetweenMarks() {
+        var meter = RateMeter()
+        let start = Date(timeIntervalSince1970: 1_000)
+        meter.mark(at: start)
+        XCTAssertEqual(meter.perSecond, 0)
+        meter.mark(at: start.addingTimeInterval(0.1))
+        XCTAssertEqual(meter.perSecond, 10, accuracy: 0.001)
+        // One slow gap moves the average a fifth of the way.
+        meter.mark(at: start.addingTimeInterval(0.3))
+        XCTAssertEqual(meter.perSecond, 9, accuracy: 0.001)
+        // A mark with no time passed changes nothing.
+        meter.mark(at: start.addingTimeInterval(0.3))
+        XCTAssertEqual(meter.perSecond, 9, accuracy: 0.001)
+    }
+
+    func testALogLineCarriesMilliseconds() {
+        // 2026-12-05 17:14:13.482 UTC
+        let midnight = 1_796_428_800.0
+        let date = Date(timeIntervalSince1970: midnight + 17 * 3600 + 14 * 60 + 13.482)
+        XCTAssertEqual(ELM327Session.LogEntry.clock(date), "17:14:13.482Z")
+        XCTAssertEqual(ELM327Session.LogEntry.clock(Date(timeIntervalSince1970: midnight)), "00:00:00.000Z")
+
+        let entry = ELM327Session.LogEntry(direction: .tx, text: "2101")
+        XCTAssertTrue(entry.line.hasSuffix("Z TX 2101"), entry.line)
+        XCTAssertEqual(entry.line.count, "00:00:00.000Z TX 2101".count)
     }
 }

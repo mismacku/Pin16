@@ -23,7 +23,8 @@ final class AppModel: ObservableObject {
     @Published private(set) var values: [String: Double] = [:]
     /// Why a block did not answer the last time it was read, by block key.
     @Published private(set) var blockErrors: [String: String] = [:]
-    @Published private(set) var passesPerSecond: Double = 0
+    /// How many times a second the engine block is being read.
+    @Published private(set) var updatesPerSecond: Double = 0
 
     @Published private(set) var storedCodes: [DTC] = []
     @Published private(set) var pendingCodes: [DTC] = []
@@ -42,15 +43,19 @@ final class AppModel: ObservableObject {
 
     private var session: ELM327Session?
     private var pollTask: Task<Void, Never>?
-    private var emptyPasses = 0
+    private var failedReads = 0
+    /// The values on the screen in front, or nil for the built-in Dash's (see `watch`).
+    private var watchedFields: Set<String>?
     /// Lay `SampleDrive` over the demo's values. For screenshots.
     private let sampleDrive: Bool
 
-    private static let emptyPassLimit = 5
-    /// The shortest time one pass over the blocks may take: at most five passes a second.
-    private static let minimumPassSeconds: TimeInterval = 0.2
-    /// The values watched while driving. The blocks that carry them are read on every
-    /// pass; the other blocks take turns, one a pass (see `PollSchedule`).
+    /// How many reads in a row may go unanswered before the link is given up.
+    private static let failedReadLimit = 20
+    /// The shortest time one read may take. The truck's adapter takes about this long by
+    /// itself; the demo adapter answers at once and is held to the same pace.
+    private static let minimumReadSeconds: TimeInterval = 0.07
+    /// The values the built-in Dash shows that change quickly. Their blocks get the most
+    /// reads while it is in front (see `PollSchedule`).
     private static let drivingFields: Set<String> = [
         "rpm", "load", "throttle", "maf", "speed", "gear_bits", "gear_commanded", "lockup",
     ]
@@ -118,7 +123,7 @@ final class AppModel: ObservableObject {
         let closing = session
         session = nil
         link = .disconnected
-        passesPerSecond = 0
+        updatesPerSecond = 0
         Task {
             await closing?.stop()
         }
@@ -126,60 +131,94 @@ final class AppModel: ObservableObject {
 
     // MARK: Live data
 
+    /// Tells the link which values are on the screen in front, so the blocks that carry
+    /// them are read most often. Nil is the built-in Dash.
+    func watch(_ names: Set<String>?) {
+        watchedFields = names
+    }
+
+    /// The blocks to favour for the screen in front.
+    private func watchedPolls() -> Set<Poll> {
+        var names = watchedFields ?? Self.drivingFields
+        if names.contains(BoostEstimate.field.name) {
+            // Worked out from airflow and engine speed, which share the engine block.
+            names.insert("rpm")
+        }
+        return rules.polls(for: names)
+    }
+
     private func startPolling(_ session: ELM327Session) {
         pollTask?.cancel()
-        emptyPasses = 0
+        failedReads = 0
         blockErrors = [:]
         let rules = self.rules
 
         pollTask = Task { @MainActor [weak self] in
-            var schedule = PollSchedule(polls: rules.polls, fast: rules.polls(for: Self.drivingFields))
-            while !Task.isCancelled {
-                let started = Date()
-                let polls = schedule.next()
-                let result = await session.readBlocks(polls)
-                guard let self = self, !Task.isCancelled, self.session === session else { return }
-                let elapsed = Date().timeIntervalSince(started)
-                self.apply(result, polls: polls, seconds: max(elapsed, Self.minimumPassSeconds))
+            let engine = rules.polls(for: ["rpm"]).first
+            var schedule = PollSchedule(polls: rules.polls, engine: engine)
+            var meter = RateMeter()
 
-                if result.blocks.isEmpty {
-                    // Nothing answered: do not hammer the link.
+            while !Task.isCancelled {
+                guard let watched = self?.watchedPolls() else { return }
+                schedule.watched = watched
+                let polls = schedule.next()
+                if polls.isEmpty {
+                    // No rules, so nothing to read.
                     try? await Task.sleep(nanoseconds: 1_000_000_000)
-                } else if elapsed < Self.minimumPassSeconds {
-                    // A fast link (the demo adapter answers at once) would otherwise redraw
-                    // the screen hundreds of times a second.
-                    let pause = Self.minimumPassSeconds - elapsed
-                    try? await Task.sleep(nanoseconds: UInt64(pause * 1_000_000_000))
+                    continue
+                }
+
+                for poll in polls {
+                    let started = Date()
+                    let result = await session.readBlocks([poll])
+                    guard let self = self, !Task.isCancelled, self.session === session else { return }
+
+                    // Each block goes on screen as it arrives, not at the end of a round.
+                    let answered = self.apply(result, poll: poll)
+                    guard self.session === session else { return } // given up meanwhile
+
+                    if answered {
+                        if engine == nil || poll == engine {
+                            meter.mark()
+                            let rate = (meter.perSecond * 10).rounded() / 10
+                            if rate != self.updatesPerSecond {
+                                self.updatesPerSecond = rate
+                            }
+                        }
+                        let elapsed = Date().timeIntervalSince(started)
+                        if elapsed < Self.minimumReadSeconds {
+                            let pause = Self.minimumReadSeconds - elapsed
+                            try? await Task.sleep(nanoseconds: UInt64(pause * 1_000_000_000))
+                        }
+                    } else if self.failedReads > 1 {
+                        // Nothing is answering: do not hammer the link.
+                        try? await Task.sleep(nanoseconds: 250_000_000)
+                    }
                 }
             }
         }
     }
 
-    private func apply(_ result: BlockReadResult, polls: [Poll], seconds: TimeInterval) {
-        // A pass reads only some of the blocks, so keep the others' errors as they were.
-        var errors = blockErrors
-        for poll in polls {
-            errors[poll.key] = result.errors[poll.key]
-        }
-        if errors != blockErrors {
-            blockErrors = errors
+    /// Takes in one block's reply and shows its values. False if the block did not answer.
+    private func apply(_ result: BlockReadResult, poll: Poll) -> Bool {
+        let problem = result.errors[poll.key]
+        if blockErrors[poll.key] != problem {
+            blockErrors[poll.key] = problem
         }
 
         guard !result.blocks.isEmpty else {
-            emptyPasses += 1
-            passesPerSecond = 0
-            if emptyPasses >= Self.emptyPassLimit {
-                let reason = result.errors.values.first ?? "The ECU stopped answering."
+            failedReads += 1
+            if failedReads >= Self.failedReadLimit {
                 disconnect()
-                link = .failed(reason)
+                link = .failed(problem ?? "The ECU stopped answering.")
             }
-            return
+            return false
         }
 
-        emptyPasses = 0
-        // Work on a copy and publish once, so a pass redraws the screens once.
+        failedReads = 0
+        // Work on a copy and publish once, so a reply redraws the screens once.
         var latest = values
-        // Keep the last value of a field whose block was not read, or missed, this pass.
+        // The other blocks' values stay as they were last read.
         latest.merge(rules.decode(result.blocks)) { _, new in new }
         // Worked out on the phone from the values above; nil (no entry) until all are in.
         latest[BoostEstimate.field.name] = BoostEstimate.boost(from: latest)
@@ -192,7 +231,7 @@ final class AppModel: ObservableObject {
         if latest != values {
             values = latest
         }
-        passesPerSecond = seconds > 0 ? 1 / seconds : 0
+        return true
     }
 
     // MARK: Fault codes and identification

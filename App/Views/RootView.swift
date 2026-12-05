@@ -3,18 +3,37 @@ import UIKit
 
 struct RootView: View {
     @EnvironmentObject private var model: AppModel
+    @EnvironmentObject private var pages: PageStore
     @State private var tab: LaunchOptions.Tab
+    /// The Dash tab's page: 0 is the Dash, 1 the first custom page.
+    @State private var dashPage: Int
 
     private let options: LaunchOptions
 
     init(options: LaunchOptions = LaunchOptions()) {
         self.options = options
         _tab = State(initialValue: options.tab)
+        _dashPage = State(initialValue: options.page)
+    }
+
+    /// The values on the screen in front, which the link reads most often. Nil where the
+    /// built-in Dash's own are wanted.
+    private var watched: Set<String>? {
+        switch tab {
+        case .data:
+            return Set(model.fields.map(\.name))
+        case .dash:
+            let index = dashPage - 1
+            guard pages.layout.pages.indices.contains(index) else { return nil }
+            return Set(pages.layout.pages[index].tiles.map(\.field))
+        case .codes, .log:
+            return nil
+        }
     }
 
     var body: some View {
         TabView(selection: $tab) {
-            DashPager(startPage: options.page, startInEditing: options.edit)
+            DashPager(selection: $dashPage, startPage: options.page, startInEditing: options.edit)
                 .tabItem { Label("Dash", systemImage: "speedometer") }
                 .tag(LaunchOptions.Tab.dash)
             DataView()
@@ -26,6 +45,9 @@ struct RootView: View {
             LogView(store: model.logStore)
                 .tabItem { Label("Log", systemImage: "text.alignleft") }
                 .tag(LaunchOptions.Tab.log)
+        }
+        .onChange(of: watched, initial: true) { _, names in
+            model.watch(names)
         }
         .onChange(of: model.isConnected) { _, connected in
             // Keep the screen on while the phone is being used as a gauge.
