@@ -17,10 +17,10 @@ struct Recording: Identifiable, Equatable {
 
     var id: String { day + "/" + name }
 
-    /// What to hand over when the recording is shared.
-    var files: [URL] {
-        meta == nil ? [csv] : [csv, sidecar]
-    }
+    /// Everything that belongs to the recording, the CSV first: its sidecar and any
+    /// file beside it named `<name>.<something>`, such as a GPS track. This is what is
+    /// shared, and what is deleted.
+    let files: [URL]
 }
 
 /// The recordings kept on the phone, and what the owner has ticked to record.
@@ -81,17 +81,25 @@ final class RecordingStore: ObservableObject {
         let dayFolders = (try? files.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
         for dayFolder in dayFolders {
             let entries = (try? files.contentsOfDirectory(at: dayFolder, includingPropertiesForKeys: [.fileSizeKey])) ?? []
-            for csv in entries where csv.pathExtension.lowercased() == "csv" {
+            // A capture is a CSV with one dot in its name; `<name>.gps.csv` and the like
+            // are files that go with one.
+            for csv in entries where csv.pathExtension.lowercased() == "csv"
+                && !csv.deletingPathExtension().lastPathComponent.contains(".") {
                 let sidecar = CaptureWriter.sidecar(of: csv)
                 let meta = (try? Data(contentsOf: sidecar)).flatMap { try? CaptureMeta(data: $0) }
                 let bytes = (try? csv.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
+                let name = csv.deletingPathExtension().lastPathComponent
+                let others = entries
+                    .filter { $0 != csv && $0.lastPathComponent.hasPrefix(name + ".") }
+                    .sorted { $0.lastPathComponent < $1.lastPathComponent }
                 found.append(Recording(
                     csv: csv,
                     sidecar: sidecar,
                     day: dayFolder.lastPathComponent,
-                    name: csv.deletingPathExtension().lastPathComponent,
+                    name: name,
                     meta: meta,
-                    bytes: bytes
+                    bytes: bytes,
+                    files: [csv] + others
                 ))
             }
         }
@@ -108,11 +116,12 @@ final class RecordingStore: ObservableObject {
         }
     }
 
-    /// Deletes a recording's two files, and its day's folder once that is empty.
+    /// Deletes a recording's files, and its day's folder once that is empty.
     func delete(_ recording: Recording) {
         let files = FileManager.default
-        try? files.removeItem(at: recording.csv)
-        try? files.removeItem(at: recording.sidecar)
+        for file in recording.files {
+            try? files.removeItem(at: file)
+        }
         let dayFolder = recording.csv.deletingLastPathComponent()
         if let left = try? files.contentsOfDirectory(atPath: dayFolder.path), left.isEmpty {
             try? files.removeItem(at: dayFolder)

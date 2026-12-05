@@ -16,6 +16,9 @@ final class AppModel: ObservableObject {
     }
 
     @Published private(set) var link: LinkState = .disconnected
+    /// The recording being played back, by name, while the link is a replay and not the
+    /// truck or the built-in demo data.
+    @Published private(set) var replaying: String?
     @Published private(set) var adapterName = ""
     @Published private(set) var voltage: Double?
 
@@ -36,6 +39,9 @@ final class AppModel: ObservableObject {
         let started: Date
         let blocks: Int
         var rows: Int
+        /// The capture's CSV. Files that go with it (a GPS track, say) sit beside it,
+        /// named `<name>.<what>.csv`.
+        let csv: URL
     }
 
     @Published private(set) var storedCodes: [DTC] = []
@@ -50,8 +56,14 @@ final class AppModel: ObservableObject {
 
     let rules: Rules
     let rulesError: String?
-    /// What the screens list: every decoded field, then the values worked out from them.
-    let fields: [Field]
+    /// What the screens list: every decoded field, then the values worked out from them
+    /// and the phone's own readings (see "Hooks" below).
+    @Published private(set) var fields: [Field]
+
+    /// A step that works values out from the decoded ones and adds them, before the
+    /// screens see any of them. It gets the latest values and the time of the reply.
+    typealias Derivation = (_ values: inout [String: Double], _ now: Date) -> Void
+    private var derivations: [Derivation] = []
 
     private var session: ELM327Session?
     private var pollTask: Task<Void, Never>?
@@ -97,6 +109,16 @@ final class AppModel: ObservableObject {
 
     /// Connects to the adapter, or to the built-in demo adapter (no radio, no truck).
     func connect(demo: Bool) {
+        connect(to: demo ? DemoAdapter.makeTransport() : BLETransport(), demo: demo, replaying: nil)
+    }
+
+    /// Connects to a transport that plays a recording back in place of the truck. The
+    /// screens treat it as demo data; `replaying` carries the recording's name.
+    func connect(replaying transport: OBDTransport, name: String) {
+        connect(to: transport, demo: true, replaying: name)
+    }
+
+    private func connect(to transport: OBDTransport, demo: Bool, replaying name: String?) {
         switch link {
         case .connecting, .connected:
             return
@@ -104,8 +126,8 @@ final class AppModel: ObservableObject {
             break
         }
         link = .connecting
+        replaying = name
 
-        let transport: OBDTransport = demo ? DemoAdapter.makeTransport() : BLETransport()
         let session = ELM327Session(transport: transport)
         self.session = session
 
@@ -128,6 +150,7 @@ final class AppModel: ObservableObject {
                 guard self.session === session else { return }
                 await session.stop()
                 self.session = nil
+                self.replaying = nil
                 self.link = .failed(error.localizedDescription)
             }
         }
@@ -140,9 +163,58 @@ final class AppModel: ObservableObject {
         let closing = session
         session = nil
         link = .disconnected
+        replaying = nil
         updatesPerSecond = 0
         Task {
             await closing?.stop()
+        }
+    }
+
+    // MARK: Hooks
+    //
+    // What the features built on the live values plug into, so that each can live in its
+    // own files. None of them sends anything the read-only policy does not already allow.
+
+    /// Adds fields that are worked out from the decoded values (fuel economy, power),
+    /// with the step that fills them in on every reply. The screens list them and they
+    /// can go on a page like any other value.
+    func addDerived(fields new: [Field], _ derivation: @escaping Derivation) {
+        add(new)
+        derivations.append(derivation)
+    }
+
+    /// Adds fields whose values come from the phone itself (GPS, motion). Set them with
+    /// `setSensorValues`.
+    func addSensorFields(_ new: [Field]) {
+        add(new)
+    }
+
+    /// Sets values that come from the phone's own sensors; nil clears one. They are kept
+    /// through every reply from the truck, connected or not.
+    func setSensorValues(_ changes: [String: Double?]) {
+        var latest = values
+        for (name, value) in changes {
+            latest[name] = value
+        }
+        if latest != values {
+            values = latest
+        }
+    }
+
+    /// Runs read-only exchanges with the adapter alongside the live reads; the session
+    /// takes commands one at a time, so they interleave safely. Throws with no link.
+    func withSession<T>(_ body: (ELM327Session) async throws -> T) async throws -> T {
+        guard isConnected, let session = session else {
+            throw OBDError.notConnected
+        }
+        return try await body(session)
+    }
+
+    private func add(_ new: [Field]) {
+        let taken = Set(fields.map(\.name))
+        let fresh = new.filter { !taken.contains($0.name) }
+        if !fresh.isEmpty {
+            fields += fresh
         }
     }
 
@@ -288,7 +360,9 @@ final class AppModel: ObservableObject {
         )
         capture = writer
         recordingProblem = nil
-        recording = RecordingStatus(name: writer.name, started: writer.started, blocks: polls.count, rows: 0)
+        recording = RecordingStatus(
+            name: writer.name, started: writer.started, blocks: polls.count, rows: 0, csv: writer.csvURL
+        )
     }
 
     /// Ends the recording. `problem` is what stopped it, if not the owner.
@@ -349,6 +423,10 @@ final class AppModel: ObservableObject {
         latest.merge(rules.decode(result.blocks)) { _, new in new }
         // Worked out on the phone from the values above; nil (no entry) until all are in.
         latest[BoostEstimate.field.name] = BoostEstimate.boost(from: latest)
+        let now = Date()
+        for derivation in derivations {
+            derivation(&latest, now)
+        }
         // The catalyst temperatures are the ECU's model, which is stale until the engine runs.
         latest = ModelledValues.withoutStale(latest)
         // For screenshots, and only ever over the demo's values.

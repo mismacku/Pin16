@@ -5,6 +5,11 @@
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>bluetooth-central</string>
+		<string>location</string>
 	</array>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Shows where the truck went on a map and saves the track beside a recording.</string>
+	<key>NSMotionUsageDescription</key>
+	<string>Measures acceleration, braking, cornering and tilt.</string>
 </dict>
 </plist>
