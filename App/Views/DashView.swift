@@ -82,6 +82,9 @@ struct DashView: View {
             HStack(spacing: 18) {
                 if model.isConnected {
                     DashStatusLabel()
+                    if let recording = model.recording {
+                        RecordingMark(started: recording.started)
+                    }
                 } else {
                     DashConnectButtons()
                 }
@@ -645,13 +648,44 @@ private struct DashStatusLabel: View {
     }
 }
 
+/// "REC 1:42" in red while a recording is under way.
+struct RecordingMark: View {
+    let started: Date
+
+    var body: some View {
+        TimelineView(.periodic(from: started, by: 1)) { context in
+            HStack(spacing: 5) {
+                Circle()
+                    .fill(Color.red)
+                    .frame(width: 8, height: 8)
+                Text("REC " + Self.clock(context.date.timeIntervalSince(started)))
+                    .font(.footnote.weight(.semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(Color.red)
+                    .lineLimit(1)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Recording")
+    }
+
+    /// "1:42", or "1:02:03" past an hour.
+    static func clock(_ seconds: TimeInterval) -> String {
+        let total = max(Int(seconds), 0)
+        let minutes = String(format: "%d:%02d", (total / 60) % 60, total % 60)
+        return total >= 3600 ? "\(total / 3600):" + String(format: "%02d:%02d", (total / 60) % 60, total % 60) : minutes
+    }
+}
+
 private struct DashStatusRow: View {
     @EnvironmentObject private var model: AppModel
 
     var body: some View {
         HStack(spacing: 8) {
             DashStatusLabel()
-            if model.updatesPerSecond > 0 {
+            if let recording = model.recording {
+                RecordingMark(started: recording.started)
+            } else if model.updatesPerSecond > 0 {
                 Text(model.updatesPerSecond.formatted(.number.precision(.fractionLength(1))) + " updates/s")
                     .font(.footnote)
                     .foregroundStyle(Color.secondary)

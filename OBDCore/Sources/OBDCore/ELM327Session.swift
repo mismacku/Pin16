@@ -29,9 +29,9 @@ public actor ELM327Session {
 
     /// The 11-bit id requests are sent to. The 1GR-FE's ECM (which also runs the
     /// automatic transmission) listens on 7E0.
-    public let requestHeader: UInt32
+    public nonisolated let requestHeader: UInt32
     /// The id the ECM answers from.
-    public let responder: UInt32
+    public nonisolated let responder: UInt32
 
     private let transport: OBDTransport
     private var buffer = Data()

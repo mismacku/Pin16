@@ -4,6 +4,7 @@ import UIKit
 struct RootView: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var pages: PageStore
+    @EnvironmentObject private var recordings: RecordingStore
     @State private var tab: LaunchOptions.Tab
     /// The Dash tab's page: 0 is the Dash, 1 the first custom page.
     @State private var dashPage: Int
@@ -56,6 +57,15 @@ struct RootView: View {
             // Launched with `-demo -tab codes`: fill the Codes screen without a tap.
             if connected && options.demo && options.tab == .codes {
                 Task { await model.readCodes() }
+            }
+            // Launched with `-demo -record`: show a recording under way.
+            if connected && options.demo && options.record {
+                try? model.startRecording(
+                    name: "demo-drive",
+                    list: "App blocks",
+                    polls: model.rules.polls,
+                    in: recordings.directory(for: Date())
+                )
             }
         }
         .task {

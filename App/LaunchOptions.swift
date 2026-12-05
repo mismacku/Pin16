@@ -9,6 +9,7 @@ import Foundation
 ///     -samplepages   show two filled-in custom pages instead of the saved ones
 ///     -page 1        open the Dash tab on a page: 0 is the Dash, 1 the first custom page
 ///     -edit          open that page ready for editing
+///     -record        with -demo: start a recording once connected
 ///     -sampledrive   with -demo: show a hard pull (high revs, boost, hot fluids), so the
 ///                    Dash's caution and danger colours can be seen
 ///
@@ -28,6 +29,7 @@ struct LaunchOptions {
     let samplePages: Bool
     let edit: Bool
     let sampleDrive: Bool
+    let record: Bool
     let tab: Tab
     let page: Int
 
@@ -37,6 +39,7 @@ struct LaunchOptions {
         samplePages = arguments.contains("-samplepages")
         edit = arguments.contains("-edit")
         sampleDrive = arguments.contains("-sampledrive")
+        record = arguments.contains("-record")
         tab = Self.value(after: "-tab", in: arguments).flatMap { Tab(rawValue: $0.lowercased()) } ?? .dash
         page = max(Self.value(after: "-page", in: arguments).flatMap { Int($0) } ?? 0, 0)
     }

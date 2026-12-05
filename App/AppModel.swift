@@ -25,6 +25,18 @@ final class AppModel: ObservableObject {
     @Published private(set) var blockErrors: [String: String] = [:]
     /// How many times a second the engine block is being read.
     @Published private(set) var updatesPerSecond: Double = 0
+    /// The capture being recorded, if one is.
+    @Published private(set) var recording: RecordingStatus?
+    /// Why the last recording ended by itself, until the next one starts.
+    @Published private(set) var recordingProblem: String?
+
+    /// What the screens show of a recording under way.
+    struct RecordingStatus: Equatable {
+        let name: String
+        let started: Date
+        let blocks: Int
+        var rows: Int
+    }
 
     @Published private(set) var storedCodes: [DTC] = []
     @Published private(set) var pendingCodes: [DTC] = []
@@ -44,6 +56,8 @@ final class AppModel: ObservableObject {
     private var session: ELM327Session?
     private var pollTask: Task<Void, Never>?
     private var failedReads = 0
+    /// The file the recording under way is written to.
+    private var capture: CaptureWriter?
     /// The values on the screen in front, or nil for the built-in Dash's (see `watch`).
     private var watchedFields: Set<String>?
     /// Lay `SampleDrive` over the demo's values. For screenshots.
@@ -118,6 +132,7 @@ final class AppModel: ObservableObject {
     }
 
     func disconnect() {
+        stopRecording()
         pollTask?.cancel()
         pollTask = nil
         let closing = session
@@ -161,7 +176,12 @@ final class AppModel: ObservableObject {
             while !Task.isCancelled {
                 guard let watched = self?.watchedPolls() else { return }
                 schedule.watched = watched
-                let polls = schedule.next()
+                // While recording, every pass reads the capture's whole list in order, so
+                // each row is one true pass. Otherwise the reads go by what is on screen.
+                let writer = self?.capture
+                let polls = writer?.polls ?? schedule.next()
+                let passStarted = Date()
+                var replies: [String: [UInt8]] = [:]
                 if polls.isEmpty {
                     // No rules, so nothing to read.
                     try? await Task.sleep(nanoseconds: 1_000_000_000)
@@ -176,6 +196,9 @@ final class AppModel: ObservableObject {
                     // Each block goes on screen as it arrives, not at the end of a round.
                     let answered = self.apply(result, poll: poll)
                     guard self.session === session else { return } // given up meanwhile
+                    if let reply = result.blocks[poll.key] {
+                        replies[poll.key] = reply
+                    }
 
                     if answered {
                         if engine == nil || poll == engine {
@@ -195,8 +218,73 @@ final class AppModel: ObservableObject {
                         try? await Task.sleep(nanoseconds: 250_000_000)
                     }
                 }
+
+                // A pass begun for a recording that is still running becomes its next row.
+                if let writer = writer, let self = self, self.capture === writer {
+                    let elapsed = passStarted.timeIntervalSince(writer.started)
+                    self.record(CaptureRow(time: passStarted, elapsed: elapsed, replies: replies), to: writer)
+                }
             }
         }
+    }
+
+    // MARK: Recording
+
+    /// Starts recording whole passes over `polls` into a new capture in `directory`, in
+    /// the format the owner's analysis tools read (see `CaptureWriter`). Recording only
+    /// writes down the replies to the same read-only requests.
+    func startRecording(name: String, list: String, polls: [Poll], in directory: URL) throws {
+        guard isConnected, let session = session else {
+            throw OBDError.notConnected
+        }
+        guard capture == nil else { return }
+        let fallback = "drive-" + String(CaptureFormat.timestamp(Date(), timeZone: .current).dropFirst(11).prefix(5))
+            .replacingOccurrences(of: ":", with: "")
+        let writer = try CaptureWriter(
+            directory: directory,
+            name: CaptureFormat.fileName(name, fallback: fallback),
+            polls: polls,
+            listName: list,
+            tx: session.requestHeader,
+            rx: session.responder,
+            madeBy: Self.madeBy(adapter: adapterName)
+        )
+        capture = writer
+        recordingProblem = nil
+        recording = RecordingStatus(name: writer.name, started: writer.started, blocks: polls.count, rows: 0)
+    }
+
+    /// Ends the recording. `problem` is what stopped it, if not the owner.
+    func stopRecording(problem: String? = nil) {
+        guard let writer = capture else { return }
+        capture = nil
+        recording = nil
+        do {
+            try writer.finish(error: problem)
+            if let problem = problem {
+                recordingProblem = "\(writer.name) stopped: \(problem)"
+            }
+        } catch {
+            recordingProblem = "\(writer.name) could not be finished: \(error.localizedDescription)"
+        }
+    }
+
+    private func record(_ row: CaptureRow, to writer: CaptureWriter) {
+        do {
+            try writer.write(row)
+            recording?.rows = writer.samples
+        } catch {
+            stopRecording(problem: error.localizedDescription)
+        }
+    }
+
+    /// What goes in a capture's sidecar as its maker.
+    private static func madeBy(adapter: String) -> String {
+        let info = Bundle.main.infoDictionary
+        let version = info?["CFBundleShortVersionString"] as? String ?? "dev"
+        let build = info?["CFBundleVersion"] as? String ?? "0"
+        let via = adapter.isEmpty ? "ELM327 adapter" : adapter
+        return "Pin16 \(version) (\(build)) on iPhone, \(via) over Bluetooth"
     }
 
     /// Takes in one block's reply and shows its values. False if the block did not answer.
@@ -209,8 +297,10 @@ final class AppModel: ObservableObject {
         guard !result.blocks.isEmpty else {
             failedReads += 1
             if failedReads >= Self.failedReadLimit {
+                let reason = problem ?? "The ECU stopped answering."
+                stopRecording(problem: reason)
                 disconnect()
-                link = .failed(problem ?? "The ECU stopped answering.")
+                link = .failed(reason)
             }
             return false
         }

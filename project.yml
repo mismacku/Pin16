@@ -40,6 +40,10 @@ targets:
         # every upload unless the answer is here.
         INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: "NO"
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.utilities
+        # Recordings are kept in the app's Documents folder. These two show that folder
+        # in the Files app (On My iPhone, Pin16), so recordings can be copied off.
+        INFOPLIST_KEY_UIFileSharingEnabled: "YES"
+        INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace: "YES"
 
 # A shared scheme, so `xcodebuild -scheme Pin16` works on a machine that has never
 # opened the project (the CI runner).
