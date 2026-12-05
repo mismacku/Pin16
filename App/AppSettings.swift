@@ -1,5 +1,6 @@
 import Combine
 import Foundation
+import OBDCore
 
 /// The owner's settings, kept between launches.
 ///
@@ -25,7 +26,21 @@ final class AppSettings: ObservableObject {
     @Published var recordGPS: Bool { didSet { save(recordGPS, "recordGPS") } }
     @Published var recordMotion: Bool { didSet { save(recordMotion, "recordMotion") } }
 
+    /// The owner's gauge limits, by field, where they differ from the starting ones in
+    /// `GaugeLimits.defaults`. Every change is stored and handed to `GaugeLimits` at once,
+    /// so the Dash's colours and the alarms follow it.
+    @Published private(set) var limitOverrides: [String: GaugeLimitSetting] {
+        didSet {
+            if let data = try? JSONEncoder().encode(limitOverrides) {
+                defaults.set(data, forKey: Self.limitsKey)
+            }
+            GaugeLimits.setOverrides(limitOverrides)
+        }
+    }
+
     let defaults: UserDefaults
+
+    private static let limitsKey = "gaugeLimits"
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -37,6 +52,32 @@ final class AppSettings: ObservableObject {
         autoConnect = defaults.object(forKey: "autoConnect") as? Bool ?? true
         recordGPS = defaults.object(forKey: "recordGPS") as? Bool ?? true
         recordMotion = defaults.object(forKey: "recordMotion") as? Bool ?? true
+
+        var stored: [String: GaugeLimitSetting] = [:]
+        if let data = defaults.data(forKey: Self.limitsKey),
+           let decoded = try? JSONDecoder().decode([String: GaugeLimitSetting].self, from: data) {
+            stored = decoded
+        }
+        limitOverrides = stored
+        // The first moment the settings exist, the gauges take the owner's limits.
+        GaugeLimits.setOverrides(stored)
+    }
+
+    /// A reading's limits as they stand, or nil for a reading that cannot have any.
+    func limitSetting(for field: String) -> GaugeLimitSetting? {
+        limitOverrides[field] ?? GaugeLimits.defaultSetting(for: field)
+    }
+
+    /// Sets a reading's limits. One the same as the starting limits is not kept as a
+    /// change, and one with caution not below danger is refused.
+    func setLimit(_ setting: GaugeLimitSetting, for field: String) {
+        guard let start = GaugeLimits.defaultSetting(for: field), setting.limit.isValid else { return }
+        limitOverrides[field] = setting == start ? nil : setting
+    }
+
+    /// Puts every reading's limits back to the starting ones.
+    func resetLimits() {
+        limitOverrides = [:]
     }
 
     private func save(_ value: Any, _ key: String) {
