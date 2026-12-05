@@ -3,8 +3,9 @@ import Foundation
 /// The one conversation with the adapter.
 ///
 /// Everything the app sends goes through `adapter(_:)` or `request(_:)`, and both check
-/// `ReadOnlyPolicy` before a byte is written. Commands run one at a time, in the order
-/// they were asked for.
+/// `ReadOnlyPolicy` before a byte is written. The single exception is `clearCodes()`,
+/// which sends the one fixed request the policy names and takes nothing from its caller.
+/// Commands run one at a time, in the order they were asked for.
 public actor ELM327Session {
 
     public enum Direction: String, Sendable {
@@ -110,6 +111,30 @@ public actor ELM327Session {
     /// after the positive-response byte, starting with the echoed PID or block id.
     public func request(_ bytes: [UInt8], timeout: TimeInterval = 3) async throws -> [UInt8] {
         try ReadOnlyPolicy.check(request: bytes)
+        return try await send(bytes, timeout: timeout)
+    }
+
+    /// Clears the fault codes: the one thing this app can change on the truck.
+    ///
+    /// Sends `ReadOnlyPolicy.clearCodesRequest` (service 04) and nothing else; there is
+    /// no argument through which a caller could send anything different. The ECM then
+    /// forgets its stored and pending codes, the freeze frame, and the on-board
+    /// monitors' results and readiness, and puts the check-engine lamp out. Permanent
+    /// codes are not cleared this way: the ECM drops those itself once the fault has
+    /// stayed away.
+    ///
+    /// Returns once the ECM has confirmed. It may refuse (`OBDError.negativeResponse`,
+    /// code 22 when the conditions are not right, usually because the engine is running).
+    /// It is for the owner to ask for, each time: call it only from the confirmation on
+    /// the Codes tab, never from anything that runs by itself.
+    public func clearCodes(timeout: TimeInterval = 5) async throws {
+        _ = try await send(ReadOnlyPolicy.clearCodesRequest, timeout: timeout)
+    }
+
+    /// Puts one request on the bus and returns the reply data. Private so that the only
+    /// ways in are `request(_:)`, which checks the policy, and `clearCodes()`, which
+    /// sends one fixed request.
+    private func send(_ bytes: [UInt8], timeout: TimeInterval) async throws -> [UInt8] {
         let command = bytes.map { String(format: "%02X", $0) }.joined()
         let lines = try await exchange(command, timeout: timeout)
 

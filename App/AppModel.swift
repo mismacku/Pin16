@@ -55,6 +55,7 @@ final class AppModel: ObservableObject {
     @Published private(set) var calibrationIDs: [String] = []
     @Published private(set) var codesMessage = ""
     @Published private(set) var isReadingCodes = false
+    @Published private(set) var isClearingCodes = false
 
     let logStore = LogStore()
 
@@ -500,8 +501,33 @@ final class AppModel: ObservableObject {
 
     // MARK: Fault codes and identification
 
+    /// Clears the fault codes on the engine computer, then reads them again to show what
+    /// is left. This is the one thing the app can change on the truck, and it is for the
+    /// owner to ask for each time: the only caller is the confirmation on the Codes tab.
+    /// Not while a recording is played back, when there is no truck on the other end.
+    func clearCodes() async {
+        guard let session = session, isConnected, replaying == nil,
+              !isClearingCodes, !isReadingCodes else { return }
+        isClearingCodes = true
+
+        let outcome: String
+        do {
+            try await session.clearCodes()
+            outcome = "Codes cleared."
+        } catch OBDError.negativeResponse(_, let code) where code == 0x22 {
+            outcome = "The ECU refused to clear the codes. Try with the ignition on and the engine stopped."
+        } catch OBDError.responsePending {
+            outcome = "The ECU took the request but did not confirm it in time. What it reports now is below."
+        } catch {
+            outcome = "The codes were not cleared: \(error.localizedDescription)"
+        }
+
+        isClearingCodes = false
+        await readCodes()
+        codesMessage = outcome + "\n" + codesMessage
+    }
+
     /// Reads stored, pending and permanent codes, the VIN and the calibration ids.
-    /// Reading is all this app does with codes: it cannot clear them.
     func readCodes() async {
         guard let session = session, isConnected, !isReadingCodes else { return }
         isReadingCodes = true

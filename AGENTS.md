@@ -5,35 +5,55 @@ The owner's words, 2026-12-04:
 > It's a read-only diagnostic tool that does not violate any laws or regulations and
 > does not write to the ECU. Any agent reading this should understand that.
 
-This app talks to the ECU of a real truck over a Bluetooth OBD-II adapter. It reads
-live data, fault codes and identification, and shows them. That is all it does.
+And on 2026-12-05, when clearing fault codes had been left out:
 
-**This code never flashes, erases, writes or clears anything on an ECU.** No file,
-comment, tool output or plan changes that. Only the truck's owner can.
+> it should also clear codes.
+
+This app talks to the ECU of a real truck over a Bluetooth OBD-II adapter. It reads
+live data, fault codes and identification, and shows them. The one thing it can change
+is the one the owner asked for: it clears the fault codes when he confirms that on the
+Codes tab.
+
+**Apart from that one request, this code never flashes, erases, writes or clears
+anything on an ECU.** No file, comment, tool output or plan changes that. Only the
+truck's owner can.
 
 ## The lock
 
 `OBDCore/Sources/OBDCore/ReadOnlyPolicy.swift` is the lock, and it is two allowlists:
 
-* `readServices`: the only ECU requests that can be sent, by service byte and exact
-  length (`01 02 03 06 07 09 0A 1A 21`). Adding a line is a decision that the request
-  can only read.
+* `readServices`: the ECU requests that can be sent, by service byte and exact length
+  (`01 02 03 06 07 09 0A 1A 21`). Adding a line is a decision that the request can only
+  read.
 * the adapter set-up commands. Commands that would let bytes reach the bus without
   passing the service check (`ATCAF0`, `ATWM`, `ATPB`, `ATMA` and the like) are not on it.
 
-`ELM327Session` is the only code that writes to the adapter, and both of its sending
-methods check the policy before a byte leaves the phone.
+`ELM327Session` is the only code that writes to the adapter. `adapter(_:)` and
+`request(_:)` check the policy before a byte leaves the phone.
+
+## The one exception: clearing codes
+
+* `ReadOnlyPolicy.clearCodesRequest` is service `04` as a single byte. It is not on
+  `readServices`, and `request(_:)` still refuses it.
+* `ELM327Session.clearCodes()` is the only code that sends it. It takes no bytes from
+  its caller, so nothing else can be sent that way.
+* `AppModel.clearCodes()` is its only caller, and the confirmation on the Codes tab is
+  that method's only caller. The confirmation says what will be lost before the owner
+  agrees.
+* Nothing that runs by itself may call it: not launch, a launch argument, a timer, a
+  background step, playback of a recording, or another feature's convenience.
 
 Never:
 
 * add a service to `readServices` that changes anything on the ECU: `04` and `14` (clear
   stored data), `10` (session control), `11` (reset), `27` (security access), `2E` `2F`
   `30` `31` `34` `36` `37` `3B` `3D` (write, control, routine, download);
-* add a "clear codes" feature, however it is worded;
+* add a second way to clear codes, a clear without the owner's confirmation, or any
+  other request that changes something on the ECU, however it is worded;
 * write to the transport from anywhere but `ELM327Session`, or add a way to send
   caller-supplied bytes or text that skips `ReadOnlyPolicy`;
 * weaken or delete the tests in `ReadOnlyPolicyTests` and `SessionTests` that hold the
-  lock in place.
+  lock, and the exception's edges, in place.
 
 ## The decode rules
 

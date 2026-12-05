@@ -1,14 +1,16 @@
 # Pin16
 
-A read-only iPhone gauge and fault-code reader. It talks to a vehicle through a
-Bluetooth LE adapter in the 16-pin OBD-II port, which is where the name comes from.
+An iPhone gauge and fault-code reader. It talks to a vehicle through a Bluetooth LE
+adapter in the 16-pin OBD-II port, which is where the name comes from.
 
 Today it knows one vehicle, the 2012 Toyota Tacoma V6 (1GR-FE), and was written for the
 Veepeak OBDCheck BLE adapter.
 
-**The app only reads.** It cannot flash, write or clear anything on the ECU. Every
-request has to pass an allowlist of read-only services before it leaves the phone
-(`OBDCore/Sources/OBDCore/ReadOnlyPolicy.swift`), and there is no clear-codes feature.
+**The app reads, with one exception: it clears fault codes when you ask it to and
+confirm.** It cannot flash or write anything on the ECU. Every other request has to pass
+an allowlist of read-only services before it leaves the phone
+(`OBDCore/Sources/OBDCore/ReadOnlyPolicy.swift`); the clear is one fixed request that
+only the confirmation on the Codes tab can send.
 
 ## What it does
 
@@ -21,6 +23,10 @@ request has to pass an allowlist of read-only services before it leaves the phon
 * **Data**: every value the app decodes, in imperial units. Most come from Toyota's
   `21 xx` data blocks on the engine computer.
 * **Codes**: stored, pending and permanent fault codes, the VIN and the calibration ids.
+  **Clear codes** asks first. It clears the stored and pending codes, the freeze frame and
+  the monitors' results on the engine computer and puts the check-engine lamp out; a
+  fault that is still there sets its code again, and permanent codes stay until the truck
+  has checked itself.
 * **Log**: record a drive. You tick what to record by name (engine basics, knock, misfire
   counts and so on). A recording is a CSV with one row per pass and each block's raw
   reply in it, with a `.meta.json` beside it. It carries on with the app in the
@@ -67,7 +73,7 @@ The second command needs [XcodeGen](https://github.com/yonaskolb/XcodeGen).
 ## Layout
 
 ```
-OBDCore/    Swift package: adapter session, parsing, decode rules, the read-only allowlist
+OBDCore/    Swift package: adapter session, parsing, decode rules, the allowlist of requests
 App/        the SwiftUI app and the Bluetooth link
 ci/         scripts the workflow runs
 ```

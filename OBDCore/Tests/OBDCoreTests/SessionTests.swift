@@ -102,7 +102,7 @@ final class SessionTests: XCTestCase {
         await session.stop()
     }
 
-    func testThereIsNoWayToClearCodes() async throws {
+    func testReadingCodesCannotClearThem() async throws {
         let transport = DemoAdapter.makeTransport()
         let session = ELM327Session(transport: transport)
         try await session.start()
@@ -113,6 +113,74 @@ final class SessionTests: XCTestCase {
             XCTFail("service 04 was sent")
         } catch OBDError.notReadOnly {
             // refused
+        }
+        XCTAssertEqual(transport.sent, sentBefore)
+        await session.stop()
+    }
+
+    /// An adapter that answers the clear request with `reply`, and everything else as
+    /// the demo adapter does.
+    private func transport(answeringClearWith reply: String) -> ScriptedTransport {
+        ScriptedTransport(respond: { $0 == "04" ? reply : DemoAdapter.respond(to: $0) })
+    }
+
+    func testClearingCodesSendsTheOneRequestAndNothingElse() async throws {
+        let transport = transport(answeringClearWith: DemoAdapter.frames([0x44]))
+        let session = ELM327Session(transport: transport)
+        try await session.start()
+        let sentBefore = transport.sent
+
+        try await session.clearCodes()
+
+        XCTAssertEqual(transport.sent, sentBefore + ["04"])
+        await session.stop()
+    }
+
+    func testARefusalToClearIsReported() async throws {
+        // 7F 04 22: conditions not correct, as with the engine running.
+        let transport = transport(answeringClearWith: DemoAdapter.frames([0x7F, 0x04, 0x22]))
+        let session = ELM327Session(transport: transport)
+        try await session.start()
+
+        do {
+            try await session.clearCodes()
+            XCTFail("a refusal was taken for a clear")
+        } catch OBDError.negativeResponse(let service, let code) {
+            XCTAssertEqual(service, 0x04)
+            XCTAssertEqual(code, 0x22)
+        }
+        await session.stop()
+    }
+
+    func testAClearNobodyAnswersIsNotTakenForDone() async throws {
+        let transport = transport(answeringClearWith: "NO DATA")
+        let session = ELM327Session(transport: transport)
+        try await session.start()
+
+        do {
+            try await session.clearCodes()
+            XCTFail("silence was taken for a clear")
+        } catch OBDError.adapter {
+            // reported as the adapter put it
+        }
+        await session.stop()
+    }
+
+    /// The clear request still cannot be sent as a request, with or without extra bytes:
+    /// `clearCodes()` is the only way, and it takes nothing from its caller.
+    func testTheClearServiceIsStillRefusedAsARequest() async throws {
+        let transport = transport(answeringClearWith: DemoAdapter.frames([0x44]))
+        let session = ELM327Session(transport: transport)
+        try await session.start()
+        let sentBefore = transport.sent
+
+        for request: [UInt8] in [[0x04], [0x04, 0x00], [0x04, 0xFF, 0x00]] {
+            do {
+                _ = try await session.request(request)
+                XCTFail("\(ReadOnlyPolicy.hex(request)) was sent")
+            } catch OBDError.notReadOnly {
+                // refused before anything was written
+            }
         }
         XCTAssertEqual(transport.sent, sentBefore)
         await session.stop()

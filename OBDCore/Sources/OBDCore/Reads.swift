@@ -11,6 +11,7 @@ public struct BlockReadResult: Sendable {
 }
 
 /// The reads the app is built from. Each is one or more requests from the read-only list.
+/// Clearing codes is not here: it is `ELM327Session.clearCodes()`, beside `request(_:)`.
 extension ELM327Session {
 
     /// Reads each block once, in order. A block that fails is reported and skipped; the
@@ -27,8 +28,8 @@ extension ELM327Session {
         return result
     }
 
-    /// Reads fault codes: service 03 (stored), 07 (pending) or 0A (permanent).
-    /// There is no clear: service 04 is not on the read-only list.
+    /// Reads fault codes: service 03 (stored), 07 (pending) or 0A (permanent). Nothing
+    /// else can be sent this way: service 04 is not on the read-only list.
     public func readCodes(service: UInt8) async throws -> [DTC] {
         let data = try await request([service])
         return DTCDecoder.decode(canReply: data)

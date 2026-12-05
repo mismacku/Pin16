@@ -2,13 +2,25 @@ import Foundation
 
 /// The lock on what this app may send.
 ///
-/// This app only reads. It never flashes, erases, writes or clears anything on an ECU.
-/// Every byte that leaves the phone for the adapter passes one of the two checks below
-/// (`ELM327Session` is the only caller of the transport), and both are allowlists: a
-/// blocklist only stops the write services somebody remembered.
+/// This app reads. It never flashes, erases or writes anything on an ECU, and the one
+/// thing it can change is spelled out below: clearing the fault codes when the owner
+/// asks (`clearCodesRequest`). Every other byte that leaves the phone for the adapter
+/// passes one of the two checks below (`ELM327Session` is the only caller of the
+/// transport), and both are allowlists: a blocklist only stops the write services
+/// somebody remembered.
 ///
 /// Adding a line to `readServices` is a decision that the request can only read.
 public enum ReadOnlyPolicy {
+
+    /// The one request that changes something on the ECU, added at the owner's request
+    /// on 2026-12-05: service 04, a single byte with nothing after it. It clears the
+    /// stored and pending fault codes, the freeze frame, and the results and readiness
+    /// of the on-board monitors, and puts the check-engine lamp out.
+    ///
+    /// It is deliberately not on `readServices`, and `check(request:)` refuses it like
+    /// any other write. Only `ELM327Session.clearCodes()` sends it, always exactly these
+    /// bytes, and the app calls that from one place: the confirmation on the Codes tab.
+    public static let clearCodesRequest: [UInt8] = [0x04]
 
     /// Service byte -> the request's exact length in bytes.
     public static let readServices: [UInt8: Int] = [

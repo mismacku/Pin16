@@ -54,6 +54,18 @@ final class ReadOnlyPolicyTests: XCTestCase {
         }
     }
 
+    /// Clearing codes is the one request that changes anything, and it is kept off the
+    /// read-only list: one fixed byte that only `ELM327Session.clearCodes()` sends.
+    func testTheClearRequestIsOneByteAndNotOnTheReadOnlyList() {
+        XCTAssertEqual(ReadOnlyPolicy.clearCodesRequest, [0x04])
+        XCTAssertNil(ReadOnlyPolicy.readServices[0x04])
+        XCTAssertThrowsError(try ReadOnlyPolicy.check(request: ReadOnlyPolicy.clearCodesRequest)) { error in
+            guard case OBDError.notReadOnly = error else {
+                return XCTFail("wrong error: \(error)")
+            }
+        }
+    }
+
     func testAReadServiceOfTheWrongLengthIsRefused() {
         let refused: [[UInt8]] = [
             [], [0x21], [0x21, 0x01, 0x00], [0x01], [0x01, 0x0C, 0x0D], [0x03, 0x00], [0x09],
