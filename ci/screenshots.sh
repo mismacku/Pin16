@@ -3,13 +3,13 @@
 # app's -demo, -tab and -landscape launch arguments (see App/LaunchOptions.swift). The
 # demo adapter replays one captured pass, so no radio and no truck are involved.
 #
-# Usage: ci/screenshots.sh <simulator udid> <path to TacomaOBD.app> <output directory>
+# Usage: ci/screenshots.sh <simulator udid> <path to Pin16.app> <output directory>
 set -euo pipefail
 
 udid="$1"
 app="$2"
 out="$3"
-bundle="com.mismacku.TacomaOBD"
+bundle="com.mismacku.pin16"
 
 mkdir -p "$out"
 

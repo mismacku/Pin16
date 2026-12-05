@@ -58,8 +58,8 @@ jobs:
       - name: Build for the Simulator
         run: >
           ci/xcb.sh simulator build -quiet
-          -project TacomaOBD.xcodeproj
-          -scheme TacomaOBD
+          -project Pin16.xcodeproj
+          -scheme Pin16
           -configuration Debug
           -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}"
           -derivedDataPath build/sim
@@ -70,20 +70,20 @@ jobs:
       - name: Build for the phone (unsigned)
         run: |
           ci/xcb.sh device build -quiet \
-            -project TacomaOBD.xcodeproj \
-            -scheme TacomaOBD \
+            -project Pin16.xcodeproj \
+            -scheme Pin16 \
             -configuration Release \
             -destination 'generic/platform=iOS' \
             -derivedDataPath build/device \
             CODE_SIGNING_ALLOWED=NO
           mkdir -p build/ipa/Payload
-          cp -R build/device/Build/Products/Release-iphoneos/TacomaOBD.app build/ipa/Payload/
-          (cd build/ipa && zip -qry ../TacomaOBD-unsigned.ipa Payload)
+          cp -R build/device/Build/Products/Release-iphoneos/Pin16.app build/ipa/Payload/
+          (cd build/ipa && zip -qry ../Pin16-unsigned.ipa Payload)
 
       - name: Screenshots
         run: >
           ci/screenshots.sh "${{ steps.sim.outputs.udid }}"
-          build/sim/Build/Products/Debug-iphonesimulator/TacomaOBD.app
+          build/sim/Build/Products/Debug-iphonesimulator/Pin16.app
           build/screenshots
 
       - name: Upload screenshots
@@ -97,8 +97,8 @@ jobs:
       - name: Upload the unsigned app
         uses: actions/upload-artifact@v7
         with:
-          name: TacomaOBD-unsigned
-          path: build/TacomaOBD-unsigned.ipa
+          name: Pin16-unsigned
+          path: build/Pin16-unsigned.ipa
           if-no-files-found: error
 
       - name: Upload build logs

@@ -21,7 +21,7 @@ final class BLETransport: NSObject, OBDTransport, @unchecked Sendable {
     let incoming: AsyncStream<Data>
 
     private let incomingContinuation: AsyncStream<Data>.Continuation
-    private let queue = DispatchQueue(label: "TacomaOBD.BLETransport")
+    private let queue = DispatchQueue(label: "Pin16.BLETransport")
     private let connectTimeout: TimeInterval
 
     // Everything below is touched only on `queue`.

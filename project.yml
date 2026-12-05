@@ -1,5 +1,5 @@
-# XcodeGen spec: `xcodegen generate` writes TacomaOBD.xcodeproj from this file.
-name: TacomaOBD
+# XcodeGen spec: `xcodegen generate` writes Pin16.xcodeproj from this file.
+name: Pin16
 
 options:
   bundleIdPrefix: com.mismacku
@@ -12,7 +12,7 @@ packages:
     path: OBDCore
 
 targets:
-  TacomaOBD:
+  Pin16:
     type: application
     platform: iOS
     sources:
@@ -21,7 +21,7 @@ targets:
       - package: OBDCore
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.mismacku.TacomaOBD
+        PRODUCT_BUNDLE_IDENTIFIER: com.mismacku.pin16
         SWIFT_VERSION: "5.0"
         # iPhone only. iPad support can be added later; it cannot be taken away once a
         # build with it has shipped.
@@ -31,7 +31,7 @@ targets:
         CURRENT_PROJECT_VERSION: "1"
         CODE_SIGN_STYLE: Automatic
         GENERATE_INFOPLIST_FILE: "YES"
-        INFOPLIST_KEY_CFBundleDisplayName: Tacoma OBD
+        INFOPLIST_KEY_CFBundleDisplayName: Pin16
         INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription: Connects to the OBD-II adapter in the truck to read live engine data.
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: "YES"
         INFOPLIST_KEY_UILaunchScreen_Generation: "YES"
@@ -41,13 +41,13 @@ targets:
         INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: "NO"
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.utilities
 
-# A shared scheme, so `xcodebuild -scheme TacomaOBD` works on a machine that has never
+# A shared scheme, so `xcodebuild -scheme Pin16` works on a machine that has never
 # opened the project (the CI runner).
 schemes:
-  TacomaOBD:
+  Pin16:
     build:
       targets:
-        TacomaOBD: all
+        Pin16: all
     run:
       config: Debug
     archive:

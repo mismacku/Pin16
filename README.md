@@ -1,8 +1,10 @@
-# TacomaOBD
+# Pin16
 
-A read-only iPhone gauge and fault-code reader for the 2012 Toyota Tacoma V6 (1GR-FE).
-It talks to the truck through a Bluetooth LE OBD-II adapter and was written for the
-Veepeak OBDCheck BLE.
+A read-only iPhone gauge and fault-code reader. It talks to a vehicle through a
+Bluetooth LE adapter in the 16-pin OBD-II port, which is where the name comes from.
+
+Today it knows one vehicle, the 2012 Toyota Tacoma V6 (1GR-FE), and was written for the
+Veepeak OBDCheck BLE adapter.
 
 **The app only reads.** It cannot flash, write or clear anything on the ECU. Every
 request has to pass an allowlist of read-only services before it leaves the phone
@@ -51,13 +53,13 @@ an Apple Developer Program account:
 | `ASC_KEY_P8` | the whole text of that key's `.p8` file |
 
 The app's record must already exist in App Store Connect under the bundle identifier
-`com.mismacku.TacomaOBD`.
+`com.mismacku.pin16`.
 
 To work on it locally:
 
 ```sh
 cd OBDCore && swift test    # the library's tests: macOS or Linux, no Xcode needed
-xcodegen generate           # on a Mac with Xcode 27: writes TacomaOBD.xcodeproj
+xcodegen generate           # on a Mac with Xcode 27: writes Pin16.xcodeproj
 ```
 
 The second command needs [XcodeGen](https://github.com/yonaskolb/XcodeGen).
