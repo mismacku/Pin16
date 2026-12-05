@@ -39,7 +39,7 @@ struct DashView: View {
                 TachBlock(rpm: model.values["rpm"], text: shown("rpm").value, numberSize: 80, barHeight: 16)
 
                 HStack(spacing: 12) {
-                    GearTile(gear: shown("gear_commanded").value, range: range, numberSize: 88)
+                    GearTile(gear: shown("gear_commanded").value, range: range)
                     LockupTile(isOn: lockup)
                 }
                 .fixedSize(horizontal: false, vertical: true)
@@ -329,28 +329,57 @@ private struct GearBlock: View {
     }
 }
 
+/// The height of the upright Dash's gear and lock-up tiles: one short row between them.
+private let compactTileHeight: CGFloat = 64
+
+/// The upright Dash's gear tile: the title and the lever's range at the left, the
+/// commanded gear at the right.
 private struct GearTile: View {
     let gear: String
     let range: String
-    let numberSize: CGFloat
 
     var body: some View {
-        GearBlock(gear: gear, range: range, numberSize: numberSize)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .padding(14)
-            .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 18))
+        HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("GEAR")
+                    .font(.caption.weight(.semibold))
+                    .kerning(0.6)
+                if !range.isEmpty {
+                    Text("Range " + range)
+                        .font(.caption)
+                }
+            }
+            .foregroundStyle(Color.secondary)
+
+            Spacer(minLength: 0)
+
+            Text(gear)
+                .font(.system(size: 44, weight: .bold, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(valueColor(gear))
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+        }
+        .padding(.horizontal, 14)
+        .frame(maxWidth: .infinity)
+        .frame(height: compactTileHeight)
+        .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 16))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Gear")
+        .accessibilityValue(range.isEmpty ? gear : gear + ", range " + range)
     }
 }
 
 /// Lit while the torque converter clutch is asked to lock; a hollow ring while it is not.
 private struct LockupLamp: View {
     let isOn: Bool
+    var ring: CGFloat = 4
 
     var body: some View {
         if isOn {
             Circle().fill(Color.green)
         } else {
-            Circle().strokeBorder(Color(uiColor: .systemGray2), lineWidth: 4)
+            Circle().strokeBorder(Color(uiColor: .systemGray2), lineWidth: ring)
         }
     }
 }
@@ -360,30 +389,33 @@ private func lockupText(_ isOn: Bool?) -> String {
     return isOn ? "On" : "Off"
 }
 
+/// The upright Dash's lock-up tile: the title at the left, the lamp and its state at the
+/// right.
 private struct LockupTile: View {
     let isOn: Bool?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        HStack(spacing: 8) {
             Text("LOCK-UP")
                 .font(.caption.weight(.semibold))
                 .kerning(0.6)
                 .foregroundStyle(Color.secondary)
+                .lineLimit(1)
 
-            HStack(spacing: 14) {
-                LockupLamp(isOn: isOn ?? false)
-                    .frame(width: 52, height: 52)
-                Text(lockupText(isOn))
-                    .font(.system(size: 40, weight: .semibold, design: .rounded))
-                    .foregroundStyle(isOn == true ? Color.primary : Color.secondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.5)
-            }
-            .frame(maxHeight: .infinity)
+            Spacer(minLength: 0)
+
+            LockupLamp(isOn: isOn ?? false, ring: 3)
+                .frame(width: 24, height: 24)
+            Text(lockupText(isOn))
+                .font(.system(size: 28, weight: .semibold, design: .rounded))
+                .foregroundStyle(isOn == true ? Color.primary : Color.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .padding(14)
-        .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 18))
+        .padding(.horizontal, 14)
+        .frame(maxWidth: .infinity)
+        .frame(height: compactTileHeight)
+        .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 16))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Lock-up")
         .accessibilityValue(lockupText(isOn))
