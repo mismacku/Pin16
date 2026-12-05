@@ -163,6 +163,8 @@ final class AppModel: ObservableObject {
         values.merge(rules.decode(result.blocks)) { _, new in new }
         // Worked out on the phone from the values above; nil (no entry) until all are in.
         values[BoostEstimate.field.name] = BoostEstimate.boost(from: values)
+        // The catalyst temperatures are the ECU's model, which is stale until the engine runs.
+        values = ModelledValues.withoutStale(values)
         passesPerSecond = seconds > 0 ? 1 / seconds : 0
     }
 
