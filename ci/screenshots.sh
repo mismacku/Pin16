@@ -9,7 +9,7 @@ set -euo pipefail
 udid="$1"
 app="$2"
 out="$3"
-bundle="com.example.TacomaOBD"
+bundle="com.mismacku.TacomaOBD"
 
 mkdir -p "$out"
 

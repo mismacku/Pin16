@@ -36,8 +36,22 @@ in the truck.
 
 GitHub Actions builds every push on a hosted Apple silicon runner with Xcode 27
 (`.github/workflows/build.yml`). Each run tests the library, builds the app, and saves
-Simulator screenshots and an unsigned `.ipa` as artifacts. The `.ipa` has to be signed
-before a phone will install it, and that step is not set up yet.
+Simulator screenshots and an unsigned `.ipa` as artifacts.
+
+A second workflow, `.github/workflows/testflight.yml`, signs the app and uploads it to
+TestFlight, which is how it gets onto a phone. It runs only when started by hand
+(Actions, then *testflight*, then *Run workflow*) and needs four repository secrets from
+an Apple Developer Program account:
+
+| Secret | What it is |
+| --- | --- |
+| `APPLE_TEAM_ID` | the team id shown under Membership details |
+| `ASC_KEY_ID` | the id of an App Store Connect API key with the Admin role |
+| `ASC_ISSUER_ID` | the issuer id shown above the list of keys |
+| `ASC_KEY_P8` | the whole text of that key's `.p8` file |
+
+The app's record must already exist in App Store Connect under the bundle identifier
+`com.mismacku.TacomaOBD`.
 
 To work on it locally:
 

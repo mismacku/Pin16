@@ -1,0 +1,108 @@
+# Signs the app and uploads it to TestFlight. Started by hand only.
+#
+# The archive is built unsigned and signed when it is exported. Signing at the archive
+# step would be for development, which Apple allows only for a team with a registered
+# device; signing at export uses an App Store profile and a certificate Apple manages,
+# and needs neither a device nor a certificate stored here.
+#
+# Needs the repository secrets APPLE_TEAM_ID, ASC_KEY_ID, ASC_ISSUER_ID and ASC_KEY_P8
+# (see the README), and the app's record in App Store Connect.
+name: testflight
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: testflight
+  cancel-in-progress: false
+
+jobs:
+  upload:
+    name: Sign and upload
+    runs-on: xcode-27
+    timeout-minutes: 45
+    env:
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+    steps:
+      - name: Check the signing secrets
+        run: |
+          missing=0
+          for name in APPLE_TEAM_ID ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8; do
+            if [ -z "${!name}" ]; then
+              echo "::error::The repository secret $name is not set."
+              missing=1
+            fi
+          done
+          exit "$missing"
+
+      - uses: actions/checkout@v7
+
+      - name: Toolchain
+        run: |
+          sw_vers
+          xcodebuild -version
+
+      - name: Generate the Xcode project
+        run: |
+          command -v xcodegen >/dev/null || brew install xcodegen
+          xcodegen generate
+
+      - name: Archive (unsigned)
+        run: >
+          ci/xcb.sh archive archive -quiet
+          -project TacomaOBD.xcodeproj
+          -scheme TacomaOBD
+          -configuration Release
+          -destination 'generic/platform=iOS'
+          -archivePath build/TacomaOBD.xcarchive
+          CODE_SIGNING_ALLOWED=NO
+          DEVELOPMENT_TEAM="$APPLE_TEAM_ID"
+          CURRENT_PROJECT_VERSION="${{ github.run_number }}"
+
+      - name: Write the API key and the export options
+        run: |
+          mkdir -p "$RUNNER_TEMP/asc"
+          printf '%s\n' "$ASC_KEY_P8" > "$RUNNER_TEMP/asc/AuthKey_$ASC_KEY_ID.p8"
+          chmod 600 "$RUNNER_TEMP/asc/AuthKey_$ASC_KEY_ID.p8"
+          cat > "$RUNNER_TEMP/asc/ExportOptions.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+              <key>method</key>
+              <string>app-store-connect</string>
+              <key>destination</key>
+              <string>upload</string>
+              <key>signingStyle</key>
+              <string>automatic</string>
+              <key>teamID</key>
+              <string>$APPLE_TEAM_ID</string>
+              <key>manageAppVersionAndBuildNumber</key>
+              <false/>
+              <key>testFlightInternalTestingOnly</key>
+              <true/>
+          </dict>
+          </plist>
+          PLIST
+          plutil -lint "$RUNNER_TEMP/asc/ExportOptions.plist"
+
+      - name: Sign and upload to TestFlight
+        run: >
+          ci/xcb.sh export -exportArchive
+          -archivePath build/TacomaOBD.xcarchive
+          -exportOptionsPlist "$RUNNER_TEMP/asc/ExportOptions.plist"
+          -exportPath build/export
+          -allowProvisioningUpdates
+          -authenticationKeyPath "$RUNNER_TEMP/asc/AuthKey_$ASC_KEY_ID.p8"
+          -authenticationKeyID "$ASC_KEY_ID"
+          -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+
+      - name: Remove the API key
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/asc"
