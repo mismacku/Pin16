@@ -4,7 +4,7 @@ import OBDCore
 
 /// One capture kept on the phone: its CSV and, beside it, the sidecar that says how it
 /// was made.
-struct Recording: Identifiable, Equatable {
+struct Recording: Identifiable, Hashable {
     let csv: URL
     let sidecar: URL
     /// The folder it is in, named for the day: "2026-12-05".
@@ -16,6 +16,11 @@ struct Recording: Identifiable, Equatable {
     let bytes: Int
 
     var id: String { day + "/" + name }
+
+    /// Hashed by where it is; two recordings that are equal are in the same place.
+    func hash(into hasher: inout Hasher) {
+        hasher.combine(id)
+    }
 
     /// Everything that belongs to the recording, the CSV first: its sidecar and any
     /// file beside it named `<name>.<something>`, such as a GPS track. This is what is

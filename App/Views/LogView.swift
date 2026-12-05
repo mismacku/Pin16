@@ -9,6 +9,8 @@ import SwiftUI
 /// on the phone by day until shared or deleted, and also show in the Files app.
 struct LogView: View {
     @ObservedObject var store: LogStore
+    /// A recording to open without a tap. Only the `-playback` launch argument sets it.
+    @Binding var opened: Recording?
 
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var recordings: RecordingStore
@@ -58,6 +60,9 @@ struct LogView: View {
                 }
             }
             .navigationTitle("Log")
+            .navigationDestination(item: $opened) { (recording: Recording) in
+                PlaybackView(recording: recording)
+            }
             .sheet(isPresented: $isStarting) {
                 StartRecordingSheet()
                     .environmentObject(model)

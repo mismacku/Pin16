@@ -631,7 +631,7 @@ private struct DashStatusLabel: View {
     var body: some View {
         HStack(spacing: 8) {
             Circle()
-                .fill(Color.green)
+                .fill(model.replaying == nil ? Color.green : Color.orange)
                 .frame(width: 10, height: 10)
             Text(title)
                 .font(.subheadline.weight(.semibold))
@@ -641,6 +641,10 @@ private struct DashStatusLabel: View {
     }
 
     private var title: String {
+        if let name = model.replaying {
+            // A recording played back, which must never be taken for the truck.
+            return "Replay: \(name)"
+        }
         if case .connected(let demo) = model.link {
             return demo ? "Demo data" : "Connected"
         }

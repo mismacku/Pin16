@@ -1,8 +1,7 @@
 #!/bin/bash
 # Boots a Simulator, installs the app and saves one screenshot per screen, using the
-# app's launch arguments (-demo, -tab, -landscape, -samplepages, -page, -edit,
-# -sampledrive, -record, -recordsheet; see App/LaunchOptions.swift). The demo adapter replays one captured pass, so no radio and
-# no truck are involved.
+# app's launch arguments (see App/LaunchOptions.swift). The demo adapter replays one
+# captured pass, so no radio and no truck are involved.
 #
 # Usage: ci/screenshots.sh <simulator udid> <path to Pin16.app> <output directory>
 set -euo pipefail
@@ -19,6 +18,12 @@ xcrun simctl bootstatus "$udid" -b
 xcrun simctl status_bar "$udid" override \
     --time "9:41" --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4 || true
 xcrun simctl install "$udid" "$app"
+
+# The map and the motion screens ask for these the first time; answer before they do,
+# so no system question covers a screenshot. The place is the Simulator's usual one.
+xcrun simctl privacy "$udid" grant location "$bundle" || true
+xcrun simctl privacy "$udid" grant motion "$bundle" || true
+xcrun simctl location "$udid" set 37.3349,-122.0090 || true
 
 # shot <file name> <seconds to wait> [launch arguments...]
 shot() {
@@ -56,6 +61,33 @@ shot DashRecording 10 -demo -record
 shot LogRecording 10 -demo -tab log -record
 shot LogRecordings 10 -demo -tab log
 shot LogNewRecording 10 -demo -tab log -recordsheet
+
+# An alarm: the banner is up for a few seconds after the hard pull's values arrive.
+shot DashAlarm 4 -demo -sampledrive
+
+# A value's graph, opened from the Data tab once some history has built up.
+shot DataChart 20 -demo -tab data -chart rpm
+
+# The Drive tab and each of its screens.
+shot Drive 10 -demo -tab drive
+shot DriveTrip 12 -demo -tab drive -screen trip
+shot DriveTimers 10 -demo -tab drive -screen timers
+shot DrivePower 12 -demo -tab drive -screen power
+shot DriveGForce 10 -demo -tab drive -screen gforce
+shot DriveInclinometer 10 -demo -tab drive -screen inclinometer
+shot DriveMap 15 -demo -tab drive -screen map
+shot DriveSettings 10 -demo -tab drive -screen settings
+
+# Diagnostics from the Codes tab, and the question Clear codes asks. Nothing is cleared.
+shot CodesReadiness 10 -demo -tab codes -diagnostics readiness
+shot CodesFreezeFrame 12 -demo -tab codes -diagnostics freezeframe
+shot CodesMonitors 14 -demo -tab codes -diagnostics monitors
+shot CodesClear 10 -demo -tab codes -clearsheet
+
+# Playback: the demo is recorded for a few seconds, then played back. The Dash with the
+# playback bar, and the recording's own screen.
+shot DashReplay 14 -demo -playback
+shot LogPlayback 16 -demo -playback -tab log
 
 # The owner's own pages, filled in with a sample layout: as shown, while being arranged,
 # sideways, and the card that adds one.

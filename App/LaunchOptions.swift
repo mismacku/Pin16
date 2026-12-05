@@ -4,7 +4,7 @@ import Foundation
 /// without a tap, for screenshots in the Simulator (see `ci/screenshots.sh`):
 ///
 ///     -demo          connect to the built-in demo adapter at launch
-///     -tab codes     open on a tab: dash, data, codes or log
+///     -tab codes     open on a tab: dash, data, drive, codes or log
 ///     -landscape     turn the interface sideways, as on a dash mount
 ///     -samplepages   show two filled-in custom pages instead of the saved ones
 ///     -page 1        open the Dash tab on a page: 0 is the Dash, 1 the first custom page
@@ -13,14 +13,23 @@ import Foundation
 ///     -recordsheet   open the Log tab's New recording sheet
 ///     -sampledrive   with -demo: show a hard pull (high revs, boost, hot fluids), so the
 ///                    Dash's caution and danger colours can be seen
+///     -chart rpm     with -tab data: open that value's graph
+///     -screen trip   with -tab drive: open one of its screens: trip, timers, power,
+///                    gforce, inclinometer, map or settings
+///     -diagnostics monitors   with -tab codes: open readiness, freezeframe or monitors
+///     -clearsheet    with -tab codes: show the question Clear codes asks
+///     -playback      with -demo: record the demo for a few seconds, then play that
+///                    recording back and open it on the Log tab
 ///
-/// None of them changes what the app can send. The demo adapter has no radio behind it,
-/// and a real link still goes through `ELM327Session` and `ReadOnlyPolicy`.
+/// None of them changes what the app can send, and none clears codes: `-clearsheet` only
+/// shows the question. The demo adapter has no radio behind it, and a real link still
+/// goes through `ELM327Session` and `ReadOnlyPolicy`.
 struct LaunchOptions {
 
     enum Tab: String {
         case dash
         case data
+        case drive
         case codes
         case log
     }
@@ -32,8 +41,13 @@ struct LaunchOptions {
     let sampleDrive: Bool
     let record: Bool
     let recordSheet: Bool
+    let clearSheet: Bool
+    let playback: Bool
     let tab: Tab
     let page: Int
+    let chart: String?
+    let screen: DriveScreen?
+    let diagnostics: DiagnosticsScreen?
 
     init(arguments: [String] = ProcessInfo.processInfo.arguments) {
         demo = arguments.contains("-demo")
@@ -43,6 +57,12 @@ struct LaunchOptions {
         sampleDrive = arguments.contains("-sampledrive")
         record = arguments.contains("-record")
         recordSheet = arguments.contains("-recordsheet")
+        clearSheet = arguments.contains("-clearsheet")
+        playback = arguments.contains("-playback")
+        chart = Self.value(after: "-chart", in: arguments)
+        screen = Self.value(after: "-screen", in: arguments).flatMap { DriveScreen(rawValue: $0.lowercased()) }
+        diagnostics = Self.value(after: "-diagnostics", in: arguments)
+            .flatMap { DiagnosticsScreen(rawValue: $0.lowercased()) }
         tab = Self.value(after: "-tab", in: arguments).flatMap { Tab(rawValue: $0.lowercased()) } ?? .dash
         page = max(Self.value(after: "-page", in: arguments).flatMap { Int($0) } ?? 0, 0)
     }

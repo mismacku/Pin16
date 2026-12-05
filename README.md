@@ -19,25 +19,40 @@ only the confirmation on the Codes tab can send.
   Boost is an estimate worked out from airflow, since the engine has no manifold
   pressure sensor. Turn the phone sideways for a dash-mount layout.
 * **Your own pages**: swipe sideways from the Dash. Each page holds the gauges you pick,
-  small or wide; tap Edit, then press and drag to arrange them.
+  small or wide, as a number or as a graph of the last minute; tap Edit, then press and
+  drag to arrange them.
 * **Data**: every value the app decodes, in imperial units. Most come from Toyota's
-  `21 xx` data blocks on the engine computer.
+  `21 xx` data blocks on the engine computer. Tap a value for its graph over the last
+  ten minutes, with its lowest and highest since you reset them.
+* **Drive**: what the app works out from the engine's values, all of it estimated: fuel
+  flow and economy with a trip computer, engine and wheel power, and 0 to 60 mph,
+  eighth-mile and quarter-mile times. From the phone itself: a G-force circle, pitch and
+  roll, and a map of where the truck went. The settings are here too.
+* **Alarms**: a banner, with a sound, a buzz or a spoken warning as you choose, when
+  engine speed, coolant, transmission fluid, intake air or boost passes a limit. The
+  limits are yours to set, and they colour the Dash.
 * **Codes**: stored, pending and permanent fault codes, the VIN and the calibration ids.
   **Clear codes** asks first. It clears the stored and pending codes, the freeze frame and
   the monitors' results on the engine computer and puts the check-engine lamp out; a
   fault that is still there sets its code again, and permanent codes stay until the truck
-  has checked itself.
+  has checked itself. Also here: which emissions monitors have run, the freeze frame
+  kept with a code, and the engine computer's own monitor test results.
 * **Log**: record a drive. You tick what to record by name (engine basics, knock, misfire
   counts and so on). A recording is a CSV with one row per pass and each block's raw
   reply in it, with a `.meta.json` beside it. It carries on with the app in the
   background or the phone locked. Recordings are kept by day, can be shared, and show in
-  the Files app. The raw traffic with the adapter is here too.
+  the Files app. With the settings on, the GPS track and the phone's motion are saved
+  beside each recording as `.gps.csv` and `.motion.csv`. Open a recording to see it drawn
+  across the drive and to play it back on every screen, as if the truck were driving it
+  again. The raw traffic with the adapter is here too.
 
 ## Using it
 
 1. Plug the adapter in and turn the ignition on.
 2. Do not pair the adapter in iOS Settings. Open the app, tap **Connect** and allow
-   Bluetooth. Close other OBD apps first: only one app can hold the adapter.
+   Bluetooth. Close other OBD apps first: only one app can hold the adapter. After the
+   first time the app goes back to that adapter by itself when it is opened (there is a
+   switch for this in the settings).
 3. Or tap **Demo** to run without an adapter.
 
 ## Build

@@ -109,6 +109,9 @@ struct LinkCard: View {
         case .connecting:
             return "Connecting"
         case .connected(let demo):
+            if let name = model.replaying {
+                return "Replay: \(name)"
+            }
             return demo ? "Demo data" : "Connected"
         case .failed:
             return "Connection failed"
@@ -118,6 +121,9 @@ struct LinkCard: View {
     private var detail: String {
         switch model.link {
         case .disconnected:
+            if model.isWaitingForAdapter {
+                return "Waiting for the adapter used last. It connects by itself when the adapter is in range."
+            }
             return "Plug the adapter in and turn the ignition on. Do not pair it in iOS Settings."
         case .connecting:
             return "Looking for the adapter."

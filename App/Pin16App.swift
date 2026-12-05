@@ -6,6 +6,11 @@ struct Pin16App: App {
     @StateObject private var pages = PageStore(sample: LaunchOptions().samplePages)
     @StateObject private var recordings = RecordingStore()
     @StateObject private var settings = AppSettings()
+    @StateObject private var history = HistoryStore()
+    @StateObject private var alarms = AlarmCenter()
+    @StateObject private var drive = DriveComputer()
+    @StateObject private var sensors = SensorHub()
+    @StateObject private var playback = PlaybackController()
 
     var body: some Scene {
         WindowGroup {
@@ -14,6 +19,20 @@ struct Pin16App: App {
                 .environmentObject(pages)
                 .environmentObject(recordings)
                 .environmentObject(settings)
+                .environmentObject(history)
+                .environmentObject(alarms)
+                .environmentObject(drive)
+                .environmentObject(sensors)
+                .environmentObject(playback)
+                .onAppear {
+                    // Each of these follows the model from here on. They are attached
+                    // before anything connects, so none misses the start of a drive.
+                    history.attach(to: model)
+                    alarms.attach(to: model, settings: settings)
+                    drive.attach(to: model, settings: settings)
+                    sensors.attach(to: model, settings: settings)
+                    playback.attach(to: model)
+                }
         }
     }
 }
