@@ -23,7 +23,7 @@ struct RootView: View {
             CodesView()
                 .tabItem { Label("Codes", systemImage: "exclamationmark.triangle") }
                 .tag(LaunchOptions.Tab.codes)
-            LogView()
+            LogView(store: model.logStore)
                 .tabItem { Label("Log", systemImage: "text.alignleft") }
                 .tag(LaunchOptions.Tab.log)
         }

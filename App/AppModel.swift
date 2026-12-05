@@ -3,7 +3,8 @@ import Foundation
 import OBDCore
 import SwiftUI
 
-/// The app's state: the link, the latest pass of live data, the fault codes and the log.
+/// The app's state: the link, the latest pass of live data and the fault codes. The log
+/// lives in `logStore`, so that a new log line does not redraw every screen.
 @MainActor
 final class AppModel: ObservableObject {
 
@@ -20,7 +21,7 @@ final class AppModel: ObservableObject {
 
     /// Latest decoded values by field name, in the rules file's own (metric) units.
     @Published private(set) var values: [String: Double] = [:]
-    /// Why a block is missing from the latest pass, by block key.
+    /// Why a block did not answer the last time it was read, by block key.
     @Published private(set) var blockErrors: [String: String] = [:]
     @Published private(set) var passesPerSecond: Double = 0
 
@@ -32,7 +33,7 @@ final class AppModel: ObservableObject {
     @Published private(set) var codesMessage = ""
     @Published private(set) var isReadingCodes = false
 
-    @Published private(set) var log: [ELM327Session.LogEntry] = []
+    let logStore = LogStore()
 
     let rules: Rules
     let rulesError: String?
@@ -43,10 +44,14 @@ final class AppModel: ObservableObject {
     private var pollTask: Task<Void, Never>?
     private var emptyPasses = 0
 
-    private static let logLimit = 400
     private static let emptyPassLimit = 5
     /// The shortest time one pass over the blocks may take: at most five passes a second.
     private static let minimumPassSeconds: TimeInterval = 0.2
+    /// The values watched while driving. The blocks that carry them are read on every
+    /// pass; the other blocks take turns, one a pass (see `PollSchedule`).
+    private static let drivingFields: Set<String> = [
+        "rpm", "load", "throttle", "maf", "speed", "gear_bits", "gear_commanded", "lockup",
+    ]
 
     init() {
         do {
@@ -85,7 +90,7 @@ final class AppModel: ObservableObject {
         Task { @MainActor [self] in
             await session.setLogHandler { [weak self] entry in
                 Task { @MainActor in
-                    self?.append(entry)
+                    self?.logStore.append(entry)
                 }
             }
             do {
@@ -121,15 +126,18 @@ final class AppModel: ObservableObject {
     private func startPolling(_ session: ELM327Session) {
         pollTask?.cancel()
         emptyPasses = 0
-        let polls = rules.polls
+        blockErrors = [:]
+        let rules = self.rules
 
         pollTask = Task { @MainActor [weak self] in
+            var schedule = PollSchedule(polls: rules.polls, fast: rules.polls(for: Self.drivingFields))
             while !Task.isCancelled {
                 let started = Date()
+                let polls = schedule.next()
                 let result = await session.readBlocks(polls)
                 guard let self = self, !Task.isCancelled, self.session === session else { return }
                 let elapsed = Date().timeIntervalSince(started)
-                self.apply(result, seconds: max(elapsed, Self.minimumPassSeconds))
+                self.apply(result, polls: polls, seconds: max(elapsed, Self.minimumPassSeconds))
 
                 if result.blocks.isEmpty {
                     // Nothing answered: do not hammer the link.
@@ -144,8 +152,15 @@ final class AppModel: ObservableObject {
         }
     }
 
-    private func apply(_ result: BlockReadResult, seconds: TimeInterval) {
-        blockErrors = result.errors
+    private func apply(_ result: BlockReadResult, polls: [Poll], seconds: TimeInterval) {
+        // A pass reads only some of the blocks, so keep the others' errors as they were.
+        var errors = blockErrors
+        for poll in polls {
+            errors[poll.key] = result.errors[poll.key]
+        }
+        if errors != blockErrors {
+            blockErrors = errors
+        }
 
         guard !result.blocks.isEmpty else {
             emptyPasses += 1
@@ -159,12 +174,17 @@ final class AppModel: ObservableObject {
         }
 
         emptyPasses = 0
-        // Keep the last value of a field whose block missed this pass.
-        values.merge(rules.decode(result.blocks)) { _, new in new }
+        // Work on a copy and publish once, so a pass redraws the screens once.
+        var latest = values
+        // Keep the last value of a field whose block was not read, or missed, this pass.
+        latest.merge(rules.decode(result.blocks)) { _, new in new }
         // Worked out on the phone from the values above; nil (no entry) until all are in.
-        values[BoostEstimate.field.name] = BoostEstimate.boost(from: values)
+        latest[BoostEstimate.field.name] = BoostEstimate.boost(from: latest)
         // The catalyst temperatures are the ECU's model, which is stale until the engine runs.
-        values = ModelledValues.withoutStale(values)
+        latest = ModelledValues.withoutStale(latest)
+        if latest != values {
+            values = latest
+        }
         passesPerSecond = seconds > 0 ? 1 / seconds : 0
     }
 
@@ -198,18 +218,5 @@ final class AppModel: ObservableObject {
         } else {
             codesMessage = problems.joined(separator: "\n")
         }
-    }
-
-    // MARK: Log
-
-    private func append(_ entry: ELM327Session.LogEntry) {
-        log.append(entry)
-        if log.count > Self.logLimit {
-            log.removeFirst(log.count - Self.logLimit)
-        }
-    }
-
-    func clearLog() {
-        log.removeAll()
     }
 }

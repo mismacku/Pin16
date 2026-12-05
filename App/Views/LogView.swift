@@ -3,11 +3,11 @@ import SwiftUI
 
 /// Every command the app sent and every reply it read, newest first.
 struct LogView: View {
-    @EnvironmentObject private var model: AppModel
+    @ObservedObject var store: LogStore
 
     var body: some View {
         NavigationStack {
-            List(Array(model.log.reversed())) { entry in
+            List(Array(store.shown.reversed())) { entry in
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(entry.direction == .tx ? "TX" : "RX")
                         .font(.caption2.monospaced())
@@ -19,7 +19,7 @@ struct LogView: View {
             }
             .listStyle(.plain)
             .overlay {
-                if model.log.isEmpty {
+                if store.shown.isEmpty {
                     ContentUnavailableView(
                         "Nothing yet",
                         systemImage: "text.alignleft",
@@ -27,25 +27,28 @@ struct LogView: View {
                     )
                 }
             }
-            .navigationTitle("Log")
+            .navigationTitle(store.isPaused ? "Log (paused)" : "Log")
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     ShareLink(item: transcript)
-                        .disabled(model.log.isEmpty)
+                        .disabled(store.shown.isEmpty)
                 }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Clear") {
-                        model.clearLog()
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    Button(store.isPaused ? "Resume" : "Pause") {
+                        store.isPaused.toggle()
                     }
-                    .disabled(model.log.isEmpty)
+                    Button("Clear") {
+                        store.clear()
+                    }
+                    .disabled(store.shown.isEmpty)
                 }
             }
         }
     }
 
-    /// The log as text, oldest first, for sharing.
+    /// What is on screen as text, oldest first, for sharing.
     private var transcript: String {
-        model.log
+        store.shown
             .map { "\($0.date.ISO8601Format()) \($0.direction.rawValue.uppercased()) \($0.text)" }
             .joined(separator: "\n")
     }
