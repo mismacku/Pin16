@@ -5,15 +5,19 @@ import UniformTypeIdentifiers
 
 /// One of the owner's pages: a title and a grid of gauges.
 ///
+/// A gauge is a number or a graph of its last minute. Tapped, it shows its graph over a
+/// longer span (see `GaugeChartView`).
+///
 /// Edit turns on arranging. A gauge can then be pressed, held and dragged: the others
 /// move out of its way as it passes over them. It can also be switched between small and
-/// wide, or removed, and the page can be renamed or deleted. Every change is one of
-/// `PageLayout`'s operations, saved by `PageStore`.
+/// wide or between number and graph, or removed, and the page can be renamed or deleted.
+/// Every change is one of `PageLayout`'s operations, saved by `PageStore`.
 struct CustomPageView: View {
     let page: CustomPage
 
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var pages: PageStore
+    @EnvironmentObject private var history: HistoryStore
     @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     @State private var isEditing: Bool
@@ -23,6 +27,8 @@ struct CustomPageView: View {
     @State private var newTitle = ""
     /// The gauge being dragged, from the moment it lifts until it is dropped.
     @State private var dragging: UUID?
+    /// The value whose graph is showing.
+    @State private var charted: Field?
 
     init(page: CustomPage, startInEditing: Bool = false) {
         self.page = page
@@ -31,6 +37,10 @@ struct CustomPageView: View {
 
     /// Two units across upright, four sideways. A small gauge takes one, a wide one two.
     private var columns: Int { verticalSizeClass == .compact ? 4 : 2 }
+
+    /// How far back a graph gauge reaches, and the most points it draws.
+    private static let sparklineSeconds: TimeInterval = 60
+    private static let sparklinePoints = 120
 
     var body: some View {
         ScrollView {
@@ -73,6 +83,10 @@ struct CustomPageView: View {
             GaugePicker(page: page)
                 .environmentObject(model)
                 .environmentObject(pages)
+        }
+        .sheet(item: $charted) { field in
+            GaugeChartView(field: field)
+                .environmentObject(history)
         }
         .alert("Rename page", isPresented: $isRenaming) {
             TextField("Name", text: $newTitle)
@@ -138,10 +152,13 @@ struct CustomPageView: View {
     }
 
     private func gauge(_ tile: PageTile) -> some View {
-        PageTileView(
+        let field = model.fields.first { $0.name == tile.field }
+        return PageTileView(
             tile: tile,
-            field: model.fields.first { $0.name == tile.field },
+            field: field,
             value: model.values[tile.field],
+            sparkline: sparkline(for: tile),
+            hold: hold(for: tile, field: field),
             isEditing: isEditing
         )
         .overlay(alignment: .topTrailing) {
@@ -149,7 +166,46 @@ struct CustomPageView: View {
                 editButtons(for: tile)
             }
         }
+        .overlay(alignment: .bottomTrailing) {
+            if isEditing {
+                kindButton(for: tile)
+            }
+        }
+        .modifier(OpensChart(isOn: !isEditing && field != nil) {
+            charted = field
+        })
         .modifier(Reorderable(isOn: isEditing, tile: tile.id, dragging: $dragging, move: move))
+    }
+
+    /// A graph gauge's last minute, placed for drawing; nothing for a number gauge.
+    private func sparkline(for tile: PageTile) -> [ValueHistory.PlotPoint] {
+        guard tile.kind == .graph else { return [] }
+        let now = Date()
+        let samples = history.series(for: tile.field, seconds: Self.sparklineSeconds, points: Self.sparklinePoints)
+        return ValueHistory.plot(samples, seconds: Self.sparklineSeconds, now: now)
+    }
+
+    /// "min 1,204 · max 5,310" for a wide number gauge, once there is a value.
+    private func hold(for tile: PageTile, field: Field?) -> String? {
+        guard tile.kind == .number, tile.size == .wide, let field = field,
+              let low = history.minimum(for: tile.field),
+              let high = history.maximum(for: tile.field) else { return nil }
+        let lowText = Presentation.text(for: field, value: low).value
+        let highText = Presentation.text(for: field, value: high).value
+        return "min \(lowText) · max \(highText)"
+    }
+
+    /// Switches a gauge between number and graph. It sits in the gauge's bottom corner,
+    /// as there is not room for a third button beside the title of a small gauge.
+    private func kindButton(for tile: PageTile) -> some View {
+        Button {
+            pages.update { $0.toggleKind(ofTile: tile.id, onPage: page.id) }
+        } label: {
+            Image(systemName: tile.kind == .number ? "chart.xyaxis.line" : "number")
+                .frame(width: 44, height: 44)
+        }
+        .font(.subheadline.weight(.semibold))
+        .accessibilityLabel(tile.kind == .number ? "Show as graph" : "Show as number")
     }
 
     private func editButtons(for tile: PageTile) -> some View {
@@ -178,12 +234,15 @@ struct CustomPageView: View {
 
 // MARK: - A gauge
 
-/// One gauge: its title, the value and unit, and for a wide gauge with a natural full
-/// scale, a bar.
+/// One gauge: its title, the value and unit, and below them a graph of the last minute
+/// for a graph gauge, or for a wide number gauge the lowest and highest since they were
+/// reset and, for a value with a natural full scale, a bar.
 private struct PageTileView: View {
     let tile: PageTile
     let field: Field?
     let value: Double?
+    let sparkline: [ValueHistory.PlotPoint]
+    let hold: String?
     let isEditing: Bool
 
     private var title: String {
@@ -196,7 +255,7 @@ private struct PageTileView: View {
     }
 
     private var fraction: Double? {
-        guard tile.size == .wide, let field = field, let value = value else { return nil }
+        guard tile.kind == .number, tile.size == .wide, let field = field, let value = value else { return nil }
         return Presentation.fraction(for: field, value: value)
     }
 
@@ -209,29 +268,47 @@ private struct PageTileView: View {
                 // The two edit buttons sit over the end of this line.
                 .padding(.trailing, isEditing ? 72 : 0)
 
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(shown.value)
-                    .font(.system(size: tile.size == .wide ? 44 : 30, weight: .semibold, design: .rounded))
-                    .monospacedDigit()
-                    .foregroundStyle(value == nil ? Color(uiColor: .tertiaryLabel) : Color.primary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.5)
-                Text(shown.unit)
-                    .font(.footnote)
-                    .foregroundStyle(Color.secondary)
-                    .lineLimit(1)
-            }
-
-            if let fraction = fraction {
-                GeometryReader { proxy in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(Color(uiColor: .tertiarySystemFill))
-                        Capsule().fill(Color.accentColor)
-                            .frame(width: proxy.size.width * CGFloat(fraction))
-                    }
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text(shown.value)
+                        .font(.system(size: tile.size == .wide ? 44 : 30, weight: .semibold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(value == nil ? Color(uiColor: .tertiaryLabel) : Color.primary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.5)
+                    Text(shown.unit)
+                        .font(.footnote)
+                        .foregroundStyle(Color.secondary)
+                        .lineLimit(1)
                 }
-                .frame(height: 8)
+
+                if tile.kind == .graph {
+                    Sparkline(points: sparkline)
+                        .frame(height: tile.size == .wide ? 56 : 40)
+                }
+
+                if let hold = hold {
+                    Text(hold)
+                        .font(.caption)
+                        .monospacedDigit()
+                        .foregroundStyle(Color.secondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
+
+                if let fraction = fraction {
+                    GeometryReader { proxy in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(Color(uiColor: .tertiarySystemFill))
+                            Capsule().fill(Color.accentColor)
+                                .frame(width: proxy.size.width * CGFloat(fraction))
+                        }
+                    }
+                    .frame(height: 8)
+                }
             }
+            // The number-or-graph button sits in the bottom corner while editing.
+            .padding(.trailing, isEditing ? 34 : 0)
         }
         .padding(14)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -239,7 +316,64 @@ private struct PageTileView: View {
         .contentShape(.dragPreview, RoundedRectangle(cornerRadius: 16))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
-        .accessibilityValue(shown.unit.isEmpty ? shown.value : shown.value + " " + shown.unit)
+        .accessibilityValue(accessibleValue)
+    }
+
+    private var accessibleValue: String {
+        let reading = shown.unit.isEmpty ? shown.value : shown.value + " " + shown.unit
+        guard let hold = hold else { return reading }
+        return reading + ", " + hold
+    }
+}
+
+/// A line of a value's last minute, scaled to fill its frame from lowest to highest.
+private struct Sparkline: View {
+    let points: [ValueHistory.PlotPoint]
+
+    var body: some View {
+        GeometryReader { proxy in
+            line(in: proxy.size)
+                .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+        }
+        .accessibilityHidden(true)
+    }
+
+    private func line(in size: CGSize) -> Path {
+        var path = Path()
+        // Inset by half the line's width, so the highest and lowest are not cut off.
+        let inset: CGFloat = 1
+        let height = max(size.height - inset * 2, 0)
+        for (index, point) in points.enumerated() {
+            let location = CGPoint(
+                x: CGFloat(point.x) * size.width,
+                y: inset + height * CGFloat(1 - point.y)
+            )
+            if index == 0 {
+                path.move(to: location)
+            } else {
+                path.addLine(to: location)
+            }
+        }
+        return path
+    }
+}
+
+/// When not arranging, a tap on a gauge shows its graph.
+private struct OpensChart: ViewModifier {
+    let isOn: Bool
+    let open: () -> Void
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if isOn {
+            Button(action: open) {
+                content
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Shows a graph")
+        } else {
+            content
+        }
     }
 }
 

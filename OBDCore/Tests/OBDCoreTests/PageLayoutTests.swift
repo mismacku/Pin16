@@ -85,6 +85,52 @@ final class PageLayoutTests: XCTestCase {
         XCTAssertEqual(layout.pages[0].tiles[0].size, .small)
     }
 
+    func testATileSwitchesBetweenNumberAndGraph() {
+        var layout = PageLayout()
+        let page = layout.addPage()
+        layout.addTile(field: "rpm", toPage: page)
+        layout.addTile(field: "coolant", kind: .graph, toPage: page)
+        XCTAssertEqual(layout.pages[0].tiles.map(\.kind), [.number, .graph])
+        let tile = layout.pages[0].tiles[0].id
+
+        layout.toggleKind(ofTile: tile, onPage: page)
+        XCTAssertEqual(layout.pages[0].tiles.map(\.kind), [.graph, .graph])
+        layout.toggleKind(ofTile: tile, onPage: page)
+        XCTAssertEqual(layout.pages[0].tiles.map(\.kind), [.number, .graph])
+
+        // A tile or page that is not there: nothing happens.
+        let before = layout
+        layout.toggleKind(ofTile: UUID(), onPage: page)
+        layout.toggleKind(ofTile: tile, onPage: UUID())
+        XCTAssertEqual(layout, before)
+    }
+
+    func testALayoutSavedBeforeTilesHadAKindLoadsAsNumbers() throws {
+        // As the first version of the app wrote it, with no "kind" key.
+        let saved = """
+        {"pages":[{"id":"6F9619FF-8B86-D011-B42D-00C04FC964FF","tiles":[\
+        {"field":"rpm","id":"7F9619FF-8B86-D011-B42D-00C04FC964FF","size":"wide"},\
+        {"field":"coolant","id":"8F9619FF-8B86-D011-B42D-00C04FC964FF","size":"small"}],\
+        "title":"Engine"}],"version":1}
+        """
+        let layout = try PageLayout(data: Data(saved.utf8))
+        XCTAssertEqual(layout.pages.map(\.title), ["Engine"])
+        XCTAssertEqual(layout.pages[0].tiles.map(\.field), ["rpm", "coolant"])
+        XCTAssertEqual(layout.pages[0].tiles.map(\.size), [.wide, .small])
+        XCTAssertEqual(layout.pages[0].tiles.map(\.kind), [.number, .number])
+    }
+
+    func testAKindThisVersionDoesNotKnowLoadsAsANumber() throws {
+        let saved = """
+        {"pages":[{"id":"6F9619FF-8B86-D011-B42D-00C04FC964FF","tiles":[\
+        {"field":"rpm","id":"7F9619FF-8B86-D011-B42D-00C04FC964FF","kind":"dial","size":"small"},\
+        {"field":"iat","id":"8F9619FF-8B86-D011-B42D-00C04FC964FF","kind":"graph","size":"small"}],\
+        "title":"Engine"}],"version":1}
+        """
+        let layout = try PageLayout(data: Data(saved.utf8))
+        XCTAssertEqual(layout.pages[0].tiles.map(\.kind), [.number, .graph])
+    }
+
     func testRowsKeepTheOrderAndNeverOverfill() {
         let page = CustomPage(title: "Rows", tiles: [
             PageTile(field: "a"),                // row 1
@@ -125,6 +171,7 @@ final class PageLayoutTests: XCTestCase {
     func testALayoutSurvivesSavingAndLoading() throws {
         var layout = PageLayout.sample
         layout.toggleSize(ofTile: layout.pages[0].tiles[1].id, onPage: layout.pages[0].id)
+        layout.toggleKind(ofTile: layout.pages[0].tiles[2].id, onPage: layout.pages[0].id)
 
         let loaded = try PageLayout(data: layout.encoded())
         XCTAssertEqual(loaded, layout)

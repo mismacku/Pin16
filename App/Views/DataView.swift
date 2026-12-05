@@ -3,9 +3,23 @@ import SwiftUI
 import UIKit
 
 /// Every value the app decodes: the link at the top, then one tile per field. The Dash
-/// tab shows the few watched while driving; this is the rest.
+/// tab shows the few watched while driving; this is the rest. Tapping a tile shows that
+/// value's graph.
 struct DataView: View {
     @EnvironmentObject private var model: AppModel
+    @EnvironmentObject private var history: HistoryStore
+
+    /// The value whose graph is showing.
+    @State private var charted: Field?
+    @State private var openedAtLaunch = false
+
+    /// A value, by name, whose graph opens the first time the tab appears. For
+    /// screenshots (see `LaunchOptions`).
+    private let launchChart: String?
+
+    init(launchChart: String? = nil) {
+        self.launchChart = launchChart
+    }
 
     private let columns = [GridItem(.adaptive(minimum: 150), spacing: 12)]
 
@@ -23,7 +37,13 @@ struct DataView: View {
 
                     LazyVGrid(columns: columns, spacing: 12) {
                         ForEach(Presentation.ordered(model.fields)) { field in
-                            GaugeTile(field: field, value: model.values[field.name])
+                            Button {
+                                charted = field
+                            } label: {
+                                GaugeTile(field: field, value: model.values[field.name])
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityHint("Shows a graph")
                         }
                     }
 
@@ -34,6 +54,17 @@ struct DataView: View {
                 .padding()
             }
             .navigationTitle("Data")
+            .onAppear {
+                guard !openedAtLaunch else { return }
+                openedAtLaunch = true
+                if let name = launchChart {
+                    charted = model.fields.first { $0.name == name }
+                }
+            }
+            .sheet(item: $charted) { field in
+                GaugeChartView(field: field)
+                    .environmentObject(history)
+            }
         }
     }
 }
