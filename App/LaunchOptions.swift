@@ -10,6 +10,7 @@ import Foundation
 ///     -page 1        open the Dash tab on a page: 0 is the Dash, 1 the first custom page
 ///     -edit          open that page ready for editing
 ///     -record        with -demo: start a recording once connected
+///     -recordsheet   open the Log tab's New recording sheet
 ///     -sampledrive   with -demo: show a hard pull (high revs, boost, hot fluids), so the
 ///                    Dash's caution and danger colours can be seen
 ///
@@ -30,6 +31,7 @@ struct LaunchOptions {
     let edit: Bool
     let sampleDrive: Bool
     let record: Bool
+    let recordSheet: Bool
     let tab: Tab
     let page: Int
 
@@ -40,6 +42,7 @@ struct LaunchOptions {
         edit = arguments.contains("-edit")
         sampleDrive = arguments.contains("-sampledrive")
         record = arguments.contains("-record")
+        recordSheet = arguments.contains("-recordsheet")
         tab = Self.value(after: "-tab", in: arguments).flatMap { Tab(rawValue: $0.lowercased()) } ?? .dash
         page = max(Self.value(after: "-page", in: arguments).flatMap { Int($0) } ?? 0, 0)
     }

@@ -12,7 +12,7 @@ struct LogView: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var recordings: RecordingStore
 
-    @State private var isStarting = false
+    @State private var isStarting = LaunchOptions().recordSheet
     @State private var doomed: Recording?
 
     var body: some View {
@@ -21,7 +21,7 @@ struct LogView: View {
                 Section {
                     recordControl
                 } footer: {
-                    Text("Each recording is a CSV with one row per pass, with its .meta.json beside it. They are also in Files, under On My iPhone, Pin16.")
+                    Text("Recording carries on with the app behind another or the phone locked. Each one is a CSV with one row per pass, with its .meta.json beside it. They are also in Files, under On My iPhone, Pin16.")
                 }
 
                 ForEach(recordings.days, id: \.self) { day in
@@ -47,9 +47,6 @@ struct LogView: View {
                 }
 
                 Section {
-                    NavigationLink("Block lists") {
-                        CaptureListsView()
-                    }
                     NavigationLink("Adapter traffic") {
                         TrafficView(store: store)
                     }
@@ -185,7 +182,7 @@ private struct RecordingRow: View {
     }
 }
 
-/// Names the recording, picks its block list, and starts it.
+/// Names the recording, ticks what goes in it, and starts it.
 private struct StartRecordingSheet: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var recordings: RecordingStore
@@ -194,13 +191,8 @@ private struct StartRecordingSheet: View {
     @State private var name = ""
     @State private var failure: String?
 
-    /// The blocks to record: the chosen list's, or the app's own.
-    private var polls: [Poll] {
-        recordings.list(recordings.chosenList)?.polls ?? model.rules.polls
-    }
-
-    private var listName: String {
-        recordings.list(recordings.chosenList)?.name ?? "App blocks"
+    private var reads: Int {
+        recordings.chosenPolls.count
     }
 
     var body: some View {
@@ -213,18 +205,24 @@ private struct StartRecordingSheet: View {
                 } header: {
                     Text("Name")
                 } footer: {
-                    Text("Left empty, it is named for the time, like drive-1340. Spaces become dashes.")
+                    Text("Left empty, it is named for the time, like drive-1340.")
                 }
 
                 Section {
-                    Picker("Blocks", selection: $recordings.chosenList) {
-                        Text("App blocks (\(model.rules.polls.count))").tag(UUID?.none)
-                        ForEach(recordings.lists) { list in
-                            Text("\(list.name) (\(list.polls.count))").tag(UUID?.some(list.id))
+                    ForEach(CaptureGroups.all) { group in
+                        Toggle(isOn: isChosen(group)) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(group.title)
+                                Text(group.detail)
+                                    .font(.footnote)
+                                    .foregroundStyle(Color.secondary)
+                            }
                         }
                     }
+                } header: {
+                    Text("What to record")
                 } footer: {
-                    Text("Every block is read once per row. The adapter manages about 14 reads a second, so \(polls.count) blocks is about \(rowsPerSecond) rows a second. While recording, the screens update at that pace, and only from these blocks.")
+                    Text(pace)
                 }
 
                 if let failure = failure {
@@ -246,165 +244,48 @@ private struct StartRecordingSheet: View {
                     Button("Start") {
                         start()
                     }
-                    .disabled(polls.isEmpty || !model.isConnected)
+                    .disabled(reads == 0 || !model.isConnected)
                 }
             }
         }
     }
 
-    private var rowsPerSecond: String {
-        guard !polls.isEmpty else { return "0" }
-        return (14.0 / Double(polls.count)).formatted(.number.precision(.fractionLength(1)))
+    private func isChosen(_ group: CaptureGroup) -> Binding<Bool> {
+        Binding(
+            get: { recordings.chosenGroups.contains(group.id) },
+            set: { isOn in
+                if isOn {
+                    recordings.chosenGroups.insert(group.id)
+                } else {
+                    recordings.chosenGroups.remove(group.id)
+                }
+            }
+        )
+    }
+
+    /// How fast rows will come. The adapter manages about 14 reads a second; on screen
+    /// the gauges take every other one, out of sight the recording takes them all.
+    private var pace: String {
+        guard reads > 0 else { return "Tick at least one." }
+        let hidden = 14.0 / Double(reads)
+        let shown = hidden / 2
+        func rate(_ value: Double) -> String {
+            value.formatted(.number.precision(.fractionLength(value < 1 ? 2 : 1)))
+        }
+        return "\(reads) reads a row. About \(rate(shown)) rows a second with the app on screen, where the gauges keep their own pace, and about \(rate(hidden)) with it out of sight."
     }
 
     private func start() {
         do {
             try model.startRecording(
                 name: name,
-                list: listName,
-                polls: polls,
+                list: recordings.chosenSummary,
+                polls: recordings.chosenPolls,
                 in: recordings.directory(for: Date())
             )
             dismiss()
         } catch {
             failure = error.localizedDescription
-        }
-    }
-}
-
-/// The owner's block lists: which ids a recording reads.
-private struct CaptureListsView: View {
-    @EnvironmentObject private var model: AppModel
-    @EnvironmentObject private var recordings: RecordingStore
-
-    @State private var editing: CaptureList?
-
-    var body: some View {
-        List {
-            Section {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("App blocks")
-                        .font(.body.weight(.medium))
-                    Text(CaptureFormat.ids(model.rules.polls).replacingOccurrences(of: ",", with: ", "))
-                        .font(.footnote.monospaced())
-                        .foregroundStyle(Color.secondary)
-                }
-            } footer: {
-                Text("The blocks the app decodes. Always there.")
-            }
-
-            Section {
-                ForEach(recordings.lists) { list in
-                    Button {
-                        editing = list
-                    } label: {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(list.name)
-                                .font(.body.weight(.medium))
-                                .foregroundStyle(Color.primary)
-                            Text(list.text)
-                                .font(.footnote.monospaced())
-                                .foregroundStyle(Color.secondary)
-                                .lineLimit(3)
-                        }
-                    }
-                    .swipeActions {
-                        Button("Delete", role: .destructive) {
-                            recordings.deleteList(list.id)
-                        }
-                    }
-                }
-                Button {
-                    editing = CaptureList(name: "", polls: [])
-                } label: {
-                    Label("New list", systemImage: "plus.circle")
-                }
-            } header: {
-                Text("Your lists")
-            } footer: {
-                Text("A list can hold any live-data id (01, 06 or 21), including ones the app cannot decode. They are recorded as raw bytes, to decode later.")
-            }
-        }
-        .navigationTitle("Block lists")
-        .navigationBarTitleDisplayMode(.inline)
-        .sheet(item: $editing) { list in
-            CaptureListEditor(list: list)
-                .environmentObject(recordings)
-        }
-    }
-}
-
-/// Edits one list: a name, and ids typed or pasted in the logger's own form.
-private struct CaptureListEditor: View {
-    @EnvironmentObject private var recordings: RecordingStore
-    @Environment(\.dismiss) private var dismiss
-
-    private let id: UUID
-    @State private var name: String
-    @State private var text: String
-
-    init(list: CaptureList) {
-        id = list.id
-        _name = State(initialValue: list.name)
-        _text = State(initialValue: list.text)
-    }
-
-    private var parsed: (polls: [Poll], rejected: [String]) {
-        CaptureIDs.parse(text)
-    }
-
-    private var trimmedName: String {
-        name.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section("Name") {
-                    TextField("Driveline", text: $name)
-                }
-
-                Section {
-                    TextEditor(text: $text)
-                        .font(.body.monospaced())
-                        .textInputAutocapitalization(.characters)
-                        .autocorrectionDisabled()
-                        .frame(minHeight: 140)
-                } header: {
-                    Text("Ids")
-                } footer: {
-                    Text("As in a logcfg: 21:01,21:25,01:33. Commas, spaces or new lines between them. The order here is the order of the CSV's columns.")
-                }
-
-                Section {
-                    Text("\(parsed.polls.count) blocks")
-                    if !parsed.rejected.isEmpty {
-                        Label(
-                            "Not recordable: " + parsed.rejected.joined(separator: ", "),
-                            systemImage: "exclamationmark.triangle.fill"
-                        )
-                        .foregroundStyle(DashColor.danger)
-                    }
-                } footer: {
-                    Text("Only read-only live-data ids are taken: services 01, 06 and 21.")
-                }
-            }
-            .navigationTitle(trimmedName.isEmpty ? "New list" : trimmedName)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") {
-                        dismiss()
-                    }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
-                        recordings.save(CaptureList(id: id, name: trimmedName, polls: parsed.polls))
-                        dismiss()
-                    }
-                    .disabled(trimmedName.isEmpty || parsed.polls.isEmpty)
-                }
-            }
         }
     }
 }

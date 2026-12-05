@@ -5,6 +5,7 @@ struct RootView: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var pages: PageStore
     @EnvironmentObject private var recordings: RecordingStore
+    @Environment(\.scenePhase) private var scenePhase
     @State private var tab: LaunchOptions.Tab
     /// The Dash tab's page: 0 is the Dash, 1 the first custom page.
     @State private var dashPage: Int
@@ -50,6 +51,10 @@ struct RootView: View {
         .onChange(of: watched, initial: true) { _, names in
             model.watch(names)
         }
+        .onChange(of: scenePhase, initial: true) { _, phase in
+            // Behind another app or with the phone locked, a recording carries on.
+            model.setInBackground(phase == .background)
+        }
         .onChange(of: model.isConnected) { _, connected in
             // Keep the screen on while the phone is being used as a gauge.
             UIApplication.shared.isIdleTimerDisabled = connected
@@ -62,8 +67,8 @@ struct RootView: View {
             if connected && options.demo && options.record {
                 try? model.startRecording(
                     name: "demo-drive",
-                    list: "App blocks",
-                    polls: model.rules.polls,
+                    list: recordings.chosenSummary,
+                    polls: recordings.chosenPolls,
                     in: recordings.directory(for: Date())
                 )
             }

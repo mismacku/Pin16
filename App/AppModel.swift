@@ -58,6 +58,8 @@ final class AppModel: ObservableObject {
     private var failedReads = 0
     /// The file the recording under way is written to.
     private var capture: CaptureWriter?
+    /// The app is out of sight: behind another app, or the phone is locked.
+    private var isInBackground = false
     /// The values on the screen in front, or nil for the built-in Dash's (see `watch`).
     private var watchedFields: Set<String>?
     /// Lay `SampleDrive` over the demo's values. For screenshots.
@@ -146,6 +148,12 @@ final class AppModel: ObservableObject {
 
     // MARK: Live data
 
+    /// Tells the link whether the app is out of sight. Out of sight, a recording goes on
+    /// and takes every read; with no recording, reading stops until the app is back.
+    func setInBackground(_ hidden: Bool) {
+        isInBackground = hidden
+    }
+
     /// Tells the link which values are on the screen in front, so the blocks that carry
     /// them are read most often. Nil is the built-in Dash.
     func watch(_ names: Set<String>?) {
@@ -172,32 +180,66 @@ final class AppModel: ObservableObject {
             let engine = rules.polls(for: ["rpm"]).first
             var schedule = PollSchedule(polls: rules.polls, engine: engine)
             var meter = RateMeter()
+            // The recording's row being gathered, and whose turn the next read is.
+            var pass: CapturePass?
+            var passWriter: CaptureWriter?
+            var screensTurn = false
 
             while !Task.isCancelled {
                 guard let watched = self?.watchedPolls() else { return }
                 schedule.watched = watched
-                // While recording, every pass reads the capture's whole list in order, so
-                // each row is one true pass. Otherwise the reads go by what is on screen.
+                let unseen = self?.isInBackground ?? false
+
                 let writer = self?.capture
-                let polls = writer?.polls ?? schedule.next()
-                let passStarted = Date()
-                var replies: [String: [UInt8]] = [:]
-                if polls.isEmpty {
+                if writer !== passWriter {
+                    // A recording began or ended: start its first row, or drop a part row.
+                    passWriter = writer
+                    pass = writer.map { CapturePass(polls: $0.polls) }
+                    screensTurn = false
+                }
+
+                // What to read now, and whether it is the recording's next block.
+                var reads: [Poll] = []
+                var isForRow = false
+                if let writer = writer, let wanted = pass?.wanted {
+                    // Recording and screen take turns, so neither sets the other's pace:
+                    // the row is gathered a block at a time, and in between the screen
+                    // gets a read of its own. With the app out of sight every read is
+                    // the recording's.
+                    let pick = screensTurn && !unseen ? schedule.screenPick(logged: Set(writer.polls)) : nil
+                    screensTurn.toggle()
+                    if let pick = pick, pick != wanted {
+                        reads = [pick]
+                    } else {
+                        reads = [wanted]
+                        isForRow = true
+                    }
+                } else if unseen {
+                    // Out of sight and not recording: leave the truck alone.
+                    try? await Task.sleep(nanoseconds: 500_000_000)
+                    continue
+                } else {
+                    reads = schedule.next()
+                }
+
+                if reads.isEmpty {
                     // No rules, so nothing to read.
                     try? await Task.sleep(nanoseconds: 1_000_000_000)
                     continue
                 }
 
-                for poll in polls {
-                    let started = Date()
+                for poll in reads {
+                    let asked = Date()
                     let result = await session.readBlocks([poll])
                     guard let self = self, !Task.isCancelled, self.session === session else { return }
 
                     // Each block goes on screen as it arrives, not at the end of a round.
                     let answered = self.apply(result, poll: poll)
                     guard self.session === session else { return } // given up meanwhile
-                    if let reply = result.blocks[poll.key] {
-                        replies[poll.key] = reply
+
+                    if isForRow, let writer = writer, self.capture === writer,
+                       let row = pass?.take(result.blocks[poll.key], asked: asked, captureStarted: writer.started) {
+                        self.record(row, to: writer)
                     }
 
                     if answered {
@@ -208,7 +250,7 @@ final class AppModel: ObservableObject {
                                 self.updatesPerSecond = rate
                             }
                         }
-                        let elapsed = Date().timeIntervalSince(started)
+                        let elapsed = Date().timeIntervalSince(asked)
                         if elapsed < Self.minimumReadSeconds {
                             let pause = Self.minimumReadSeconds - elapsed
                             try? await Task.sleep(nanoseconds: UInt64(pause * 1_000_000_000))
@@ -218,12 +260,6 @@ final class AppModel: ObservableObject {
                         try? await Task.sleep(nanoseconds: 250_000_000)
                     }
                 }
-
-                // A pass begun for a recording that is still running becomes its next row.
-                if let writer = writer, let self = self, self.capture === writer {
-                    let elapsed = passStarted.timeIntervalSince(writer.started)
-                    self.record(CaptureRow(time: passStarted, elapsed: elapsed, replies: replies), to: writer)
-                }
             }
         }
     }
@@ -232,7 +268,8 @@ final class AppModel: ObservableObject {
 
     /// Starts recording whole passes over `polls` into a new capture in `directory`, in
     /// the format the owner's analysis tools read (see `CaptureWriter`). Recording only
-    /// writes down the replies to the same read-only requests.
+    /// writes down the replies to the same read-only requests. `list` says in words
+    /// what was chosen, for the capture's sidecar.
     func startRecording(name: String, list: String, polls: [Poll], in directory: URL) throws {
         guard isConnected, let session = session else {
             throw OBDError.notConnected

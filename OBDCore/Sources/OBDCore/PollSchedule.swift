@@ -72,6 +72,27 @@ public struct PollSchedule: Sendable {
         return side(others, rest) ?? engine
     }
 
+    /// The block to read for the screen's sake while a recording takes the other reads.
+    ///
+    /// A recording refreshes its own blocks once a row. So the screen's reads go to the
+    /// engine block while it is on screen, which keeps the tach as lively as it is with
+    /// no recording, and every fourth goes to a block on screen that the recording does
+    /// not read. Nil when the screen needs nothing the recording is not already reading.
+    public mutating func screenPick(logged: Set<Poll>) -> Poll? {
+        let leads = engine.map { watched.contains($0) } ?? false
+        let others = polls.filter { watched.contains($0) && !logged.contains($0) && $0 != engine }
+        if leads, let engine = engine {
+            defer { step += 1 }
+            if others.isEmpty || step % 4 != 3 {
+                return engine
+            }
+        } else if others.isEmpty {
+            return nil
+        }
+        place += 1
+        return others[(place - 1) % others.count]
+    }
+
     /// The next of the other watched blocks, with one unwatched block after each round.
     private mutating func side(_ others: [Poll], _ rest: [Poll]) -> Poll? {
         let round = others.count + (rest.isEmpty ? 0 : 1)

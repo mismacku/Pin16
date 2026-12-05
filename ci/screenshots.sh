@@ -1,7 +1,7 @@
 #!/bin/bash
 # Boots a Simulator, installs the app and saves one screenshot per screen, using the
 # app's launch arguments (-demo, -tab, -landscape, -samplepages, -page, -edit,
-# -sampledrive, -record; see App/LaunchOptions.swift). The demo adapter replays one captured pass, so no radio and
+# -sampledrive, -record, -recordsheet; see App/LaunchOptions.swift). The demo adapter replays one captured pass, so no radio and
 # no truck are involved.
 #
 # Usage: ci/screenshots.sh <simulator udid> <path to Pin16.app> <output directory>
@@ -55,6 +55,7 @@ shot DashPullLandscape 12 -demo -sampledrive -landscape
 shot DashRecording 10 -demo -record
 shot LogRecording 10 -demo -tab log -record
 shot LogRecordings 10 -demo -tab log
+shot LogNewRecording 10 -demo -tab log -recordsheet
 
 # The owner's own pages, filled in with a sample layout: as shown, while being arranged,
 # sideways, and the card that adds one.

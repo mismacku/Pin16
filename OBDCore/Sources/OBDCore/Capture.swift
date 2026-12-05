@@ -277,26 +277,120 @@ public final class CaptureWriter {
     }
 }
 
-/// A named list of blocks to record, like the owner's logger configs.
-public struct CaptureList: Codable, Equatable, Identifiable, Sendable {
-    public var id: UUID
-    public var name: String
-    /// Block keys in recording order ("2101").
-    public var keys: [String]
+/// One row of a recording being gathered a block at a time.
+///
+/// A row is one whole pass: each of the capture's blocks read once, in column order.
+/// The reads need not be back to back. While the app is on screen other reads are
+/// slipped in between them to keep the gauges moving, and those are not recorded.
+public struct CapturePass: Sendable {
 
-    public init(id: UUID = UUID(), name: String, polls: [Poll]) {
-        self.id = id
-        self.name = name
-        self.keys = polls.map(\.key)
+    public let polls: [Poll]
+
+    private var index = 0
+    private var replies: [String: [UInt8]] = [:]
+    private var began: Date?
+
+    /// `polls` must not be empty; `CaptureWriter` never has an empty list.
+    public init(polls: [Poll]) {
+        self.polls = polls
     }
 
-    public var polls: [Poll] {
-        keys.compactMap { Poll(key: $0) }
+    /// The block the row needs next.
+    public var wanted: Poll {
+        polls[index]
     }
 
-    /// The ids as text the owner can edit: "21:01, 21:25".
-    public var text: String {
-        polls.map { String(format: "%02X:%02X", $0.service, $0.id) }.joined(separator: ", ")
+    /// Takes the reply to `wanted`, or nil if it did not answer. `asked` is when the
+    /// request went out. When that was the row's last block, returns the row, timed
+    /// from its first block.
+    public mutating func take(_ reply: [UInt8]?, asked: Date, captureStarted: Date) -> CaptureRow? {
+        if index == 0 {
+            began = asked
+            replies = [:]
+        }
+        if let reply = reply {
+            replies[wanted.key] = reply
+        }
+        index += 1
+        guard index >= polls.count else { return nil }
+        index = 0
+        let time = began ?? asked
+        return CaptureRow(time: time, elapsed: time.timeIntervalSince(captureStarted), replies: replies)
+    }
+}
+
+/// Something to record, named for what it shows and not for its block ids.
+public struct CaptureGroup: Identifiable, Equatable, Sendable {
+    /// A short stable name the app remembers a choice by.
+    public let id: String
+    public let title: String
+    public let detail: String
+    public let polls: [Poll]
+    /// Ticked the first time: the groups the app's own screens are made from.
+    public let isStandard: Bool
+}
+
+/// What a recording can be made of, on the 2012 Tacoma V6. Each group is one or more
+/// read-only live-data blocks; a recording reads the ticked groups' blocks, in this
+/// order, once per row.
+public enum CaptureGroups {
+
+    public static let all: [CaptureGroup] = [
+        group("engine", "Engine basics",
+              "RPM, load, throttle, pedal, airflow, speed, coolant, intake air, battery", "21:01", standard: true),
+        group("trims", "Fuel trims and timing",
+              "Fuel trim on both banks and ignition advance", "21:03", standard: true),
+        group("airfuel", "Air-fuel sensors",
+              "Both banks' sensor readings", "21:04", standard: true),
+        group("catalyst", "Catalyst temperatures",
+              "The ECU's own estimate for both catalysts", "21:05", standard: true),
+        group("intake2", "Intake air, second reading",
+              "Intake air temperature as a second block reports it", "21:51", standard: true),
+        group("transmission", "Transmission",
+              "Shift lever, commanded gear, lock-up, fluid temperature", "21:25,21:85,21:82", standard: true),
+        group("cam", "Cam timing",
+              "Target and actual cam advance, both banks", "21:AD", standard: true),
+        group("barometer", "Barometric pressure",
+              "What the boost estimate is measured against", "01:33", standard: true),
+        group("knock", "Knock",
+              "The ECU's knock feedback", "21:37"),
+        group("misfire", "Misfire counts",
+              "Misfires counted on each cylinder", "21:45"),
+        group("misfire-monitor", "Misfire monitor",
+              "The emissions monitor's misfire totals, overall and for each cylinder", "06:A1,06:A2,06:A3,06:A4,06:A5,06:A6,06:A7"),
+        group("trims-standard", "Fuel trims, standard",
+              "Short and long term on both banks, as a generic scan tool reads them", "01:06,01:07,01:08,01:09"),
+        group("airfuel-standard", "Air-fuel sensors, standard",
+              "Lambda and sensor current on both banks", "01:34,01:38"),
+        group("evap", "EVAP purge",
+              "Commanded purge and tank vapor pressure", "01:2E,01:53"),
+        group("pedal-load", "Pedal and absolute load",
+              "Pedal position and absolute load, as a generic scan tool reads them", "01:49,01:43"),
+    ]
+
+    /// The groups ticked until the owner chooses otherwise.
+    public static var standard: Set<String> {
+        Set(all.filter(\.isStandard).map(\.id))
+    }
+
+    /// The blocks of the chosen groups, in the catalogue's order, each once.
+    public static func polls(for chosen: Set<String>) -> [Poll] {
+        var out: [Poll] = []
+        for group in all where chosen.contains(group.id) {
+            for poll in group.polls where !out.contains(poll) {
+                out.append(poll)
+            }
+        }
+        return out
+    }
+
+    /// The chosen groups' titles, for the capture's sidecar: "Engine basics, Knock".
+    public static func summary(of chosen: Set<String>) -> String {
+        all.filter { chosen.contains($0.id) }.map(\.title).joined(separator: ", ")
+    }
+
+    private static func group(_ id: String, _ title: String, _ detail: String, _ ids: String, standard: Bool = false) -> CaptureGroup {
+        CaptureGroup(id: id, title: title, detail: detail, polls: CaptureIDs.parse(ids).polls, isStandard: standard)
     }
 }
 
@@ -306,9 +400,8 @@ public enum CaptureIDs {
     /// it. Each is on the read-only list with a two-byte request.
     public static let services: Set<UInt8> = [0x01, 0x06, 0x21]
 
-    /// Reads block ids typed or pasted in any of the forms the owner's tools use:
-    /// "21:01,21:37", "2101 2137", or one to a line. Returns the blocks in order, each
-    /// once, and the pieces that cannot be recorded.
+    /// Reads block ids written "21:01,21:37", "2101 2137" or one to a line. Returns the
+    /// blocks in order, each once, and the pieces that cannot be recorded.
     public static func parse(_ text: String) -> (polls: [Poll], rejected: [String]) {
         let separators = CharacterSet(charactersIn: ",;").union(.whitespacesAndNewlines)
         var polls: [Poll] = []

@@ -103,6 +103,30 @@ final class PollScheduleTests: XCTestCase {
         XCTAssertNil(stranger.engine)
     }
 
+    /// While recording, the screen's reads keep the engine block lively.
+    func testTheScreensPickWhileRecording() {
+        let all = polls("2101", "2103", "2125", "2185", "21AD")
+        let dash = Set(polls("2101", "2125", "2185"))
+
+        // The recording reads everything on screen: the screen's reads all go to the engine block.
+        var covered = PollSchedule(polls: all, engine: all[0], watched: dash)
+        XCTAssertEqual((0..<6).map { _ in covered.screenPick(logged: Set(all))?.key }, Array(repeating: "2101", count: 6))
+
+        // It leaves out gear and lock-up: every fourth of the screen's reads goes to one of them.
+        var partial = PollSchedule(polls: all, engine: all[0], watched: dash)
+        let logged = Set(polls("2101", "2103"))
+        XCTAssertEqual((0..<8).map { _ in partial.screenPick(logged: logged)?.key },
+                       ["2101", "2101", "2101", "2125", "2101", "2101", "2101", "2185"])
+
+        // A page with no engine values: only what the recording does not read, or nothing.
+        var cams = PollSchedule(polls: all, engine: all[0], watched: Set(polls("21AD", "2103")))
+        XCTAssertEqual((0..<3).map { _ in cams.screenPick(logged: logged)?.key }, ["21AD", "21AD", "21AD"])
+        XCTAssertNil(cams.screenPick(logged: Set(all)))
+
+        var nothing = PollSchedule(polls: all, engine: all[0])
+        XCTAssertNil(nothing.screenPick(logged: []))
+    }
+
     func testTheBundledRules() throws {
         let rules = try Rules.bundled().addingStandardFields()
         let engine = try XCTUnwrap(rules.polls(for: ["rpm"]).first)

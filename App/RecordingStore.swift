@@ -23,7 +23,7 @@ struct Recording: Identifiable, Equatable {
     }
 }
 
-/// The recordings kept on the phone, and the owner's lists of blocks to record.
+/// The recordings kept on the phone, and what the owner has ticked to record.
 ///
 /// Recordings live in the app's Documents folder, one folder per day, so they also show
 /// in the Files app (On My iPhone, Pin16) and a day's folder can be copied as it is.
@@ -32,29 +32,27 @@ final class RecordingStore: ObservableObject {
 
     /// Newest first.
     @Published private(set) var recordings: [Recording] = []
-    /// The owner's own lists. The app's own blocks are always offered as well.
-    @Published private(set) var lists: [CaptureList] = []
-    /// The list last recorded with; nil is the app's own blocks.
-    @Published var chosenList: UUID? {
+    /// The groups ticked for the next recording (see `CaptureGroups`).
+    @Published var chosenGroups: Set<String> {
         didSet {
-            defaults.set(chosenList?.uuidString, forKey: Self.chosenKey)
+            defaults.set(chosenGroups.sorted(), forKey: Self.groupsKey)
         }
     }
 
     let folder: URL
 
     private let defaults: UserDefaults
-    private static let listsKey = "captureLists"
-    private static let chosenKey = "captureListChosen"
+    private static let groupsKey = "captureGroups"
 
     init(folder: URL? = nil, defaults: UserDefaults = .standard) {
         self.folder = folder ?? FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         self.defaults = defaults
-        if let data = defaults.data(forKey: Self.listsKey),
-           let saved = try? JSONDecoder().decode([CaptureList].self, from: data) {
-            lists = saved
+        if let saved = defaults.stringArray(forKey: Self.groupsKey) {
+            let known = Set(CaptureGroups.all.map(\.id))
+            chosenGroups = Set(saved).intersection(known)
+        } else {
+            chosenGroups = CaptureGroups.standard
         }
-        chosenList = defaults.string(forKey: Self.chosenKey).flatMap { UUID(uuidString: $0) }
         refresh()
     }
 
@@ -122,33 +120,15 @@ final class RecordingStore: ObservableObject {
         refresh()
     }
 
-    // MARK: Block lists
+    // MARK: What to record
 
-    func list(_ id: UUID?) -> CaptureList? {
-        lists.first { $0.id == id }
+    /// The blocks the ticked groups add up to, in column order.
+    var chosenPolls: [Poll] {
+        CaptureGroups.polls(for: chosenGroups)
     }
 
-    /// Adds a list, or replaces the one with the same id.
-    func save(_ list: CaptureList) {
-        if let index = lists.firstIndex(where: { $0.id == list.id }) {
-            lists[index] = list
-        } else {
-            lists.append(list)
-        }
-        persist()
-    }
-
-    func deleteList(_ id: UUID) {
-        lists.removeAll { $0.id == id }
-        if chosenList == id {
-            chosenList = nil
-        }
-        persist()
-    }
-
-    private func persist() {
-        if let data = try? JSONEncoder().encode(lists) {
-            defaults.set(data, forKey: Self.listsKey)
-        }
+    /// The ticked groups in words, for the capture's sidecar.
+    var chosenSummary: String {
+        CaptureGroups.summary(of: chosenGroups)
     }
 }

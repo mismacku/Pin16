@@ -85,12 +85,63 @@ final class CaptureTests: XCTestCase {
         }
     }
 
-    func testAListKeepsItsOrderAndReadsBackAsText() throws {
-        let list = CaptureList(name: "Driveline", polls: polls("2101", "2125", "2185"))
-        XCTAssertEqual(list.text, "21:01, 21:25, 21:85")
-        XCTAssertEqual(CaptureIDs.parse(list.text).polls, list.polls)
-        let copy = try JSONDecoder().decode(CaptureList.self, from: JSONEncoder().encode(list))
-        XCTAssertEqual(copy, list)
+    func testAPassIsEachBlockOnceInOrderTimedFromItsFirst() {
+        let columns = polls("2101", "2125", "0133")
+        var pass = CapturePass(polls: columns)
+        XCTAssertEqual(pass.wanted.key, "2101")
+        XCTAssertNil(pass.take(bytes("01aa"), asked: start.addingTimeInterval(1.0), captureStarted: start))
+        XCTAssertEqual(pass.wanted.key, "2125")
+        // No answer: the cell will read ERR.
+        XCTAssertNil(pass.take(nil, asked: start.addingTimeInterval(1.2), captureStarted: start))
+        XCTAssertEqual(pass.wanted.key, "0133")
+        let row = pass.take(bytes("3351"), asked: start.addingTimeInterval(1.4), captureStarted: start)
+        XCTAssertEqual(row, CaptureRow(time: start.addingTimeInterval(1.0), elapsed: 1.0,
+                                       replies: ["2101": bytes("01aa"), "0133": bytes("3351")]))
+
+        // The next row starts clean.
+        XCTAssertEqual(pass.wanted.key, "2101")
+        XCTAssertNil(pass.take(bytes("01bb"), asked: start.addingTimeInterval(2.0), captureStarted: start))
+        XCTAssertNil(pass.take(bytes("2500"), asked: start.addingTimeInterval(2.1), captureStarted: start))
+        let second = pass.take(nil, asked: start.addingTimeInterval(2.2), captureStarted: start)
+        XCTAssertEqual(second?.replies, ["2101": bytes("01bb"), "2125": bytes("2500")])
+        XCTAssertEqual(second?.elapsed, 2.0)
+
+        var single = CapturePass(polls: polls("2101"))
+        XCTAssertNotNil(single.take(bytes("01"), asked: start, captureStarted: start))
+        XCTAssertNotNil(single.take(nil, asked: start, captureStarted: start))
+    }
+
+    func testEveryGroupIsReadOnlyLiveDataWithAPlainName() throws {
+        var ids = Set<String>()
+        for group in CaptureGroups.all {
+            XCTAssertTrue(ids.insert(group.id).inserted, group.id)
+            XCTAssertFalse(group.title.isEmpty)
+            XCTAssertFalse(group.detail.isEmpty)
+            XCTAssertFalse(group.polls.isEmpty, group.id)
+            // Named for what it shows: no block ids in what the owner reads.
+            XCTAssertNil((group.title + group.detail).range(of: "[0-9A-F]{2}:[0-9A-F]{2}|\\b2[0-9A-F]{3}\\b", options: .regularExpression), group.id)
+            for poll in group.polls {
+                XCTAssertTrue(CaptureIDs.services.contains(poll.service), group.id)
+                XCTAssertNoThrow(try ReadOnlyPolicy.check(request: poll.request))
+            }
+        }
+        XCTAssertEqual(CaptureGroups.all.first { $0.id == "misfire" }?.polls.map(\.key), ["2145"])
+        XCTAssertEqual(CaptureGroups.all.first { $0.id == "misfire-monitor" }?.polls.count, 7)
+    }
+
+    func testTheStandardGroupsAreExactlyTheBlocksTheAppDecodes() throws {
+        let rules = try Rules.bundled().addingStandardFields()
+        let standard = CaptureGroups.polls(for: CaptureGroups.standard)
+        XCTAssertEqual(Set(standard), Set(rules.polls))
+        XCTAssertEqual(standard.count, rules.polls.count)
+        XCTAssertEqual(standard.first?.key, "2101")
+
+        // Ticking more adds their blocks after, each once, in the catalogue's order.
+        let more = CaptureGroups.polls(for: CaptureGroups.standard.union(["misfire", "knock"]))
+        XCTAssertEqual(more.suffix(2).map(\.key), ["2137", "2145"])
+        XCTAssertEqual(CaptureGroups.polls(for: ["knock", "no-such-group"]).map(\.key), ["2137"])
+        XCTAssertEqual(CaptureGroups.polls(for: []), [])
+        XCTAssertEqual(CaptureGroups.summary(of: ["knock", "engine"]), "Engine basics, Knock")
     }
 
     func testACaptureIsACSVAndASidecarTheOwnersToolsRead() throws {

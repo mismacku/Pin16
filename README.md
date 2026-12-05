@@ -21,10 +21,11 @@ request has to pass an allowlist of read-only services before it leaves the phon
 * **Data**: every value the app decodes, in imperial units. Most come from Toyota's
   `21 xx` data blocks on the engine computer.
 * **Codes**: stored, pending and permanent fault codes, the VIN and the calibration ids.
-* **Log**: record a drive. A recording is a CSV with one row per pass and the raw reply
-  of every block in it, with a `.meta.json` beside it; you choose which blocks. Recordings
-  are kept by day, can be shared, and show in the Files app. The raw traffic with the
-  adapter is here too.
+* **Log**: record a drive. You tick what to record by name (engine basics, knock, misfire
+  counts and so on). A recording is a CSV with one row per pass and each block's raw
+  reply in it, with a `.meta.json` beside it. It carries on with the app in the
+  background or the phone locked. Recordings are kept by day, can be shared, and show in
+  the Files app. The raw traffic with the adapter is here too.
 
 ## Using it
 

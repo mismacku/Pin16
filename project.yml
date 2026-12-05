@@ -31,6 +31,10 @@ targets:
         CURRENT_PROJECT_VERSION: "1"
         CODE_SIGN_STYLE: Automatic
         GENERATE_INFOPLIST_FILE: "YES"
+        # Merged with the generated keys below. It holds the one key that cannot be set
+        # from here: the background mode that keeps a recording going when the app is
+        # behind another one or the phone is locked.
+        INFOPLIST_FILE: Config/Info.plist
         INFOPLIST_KEY_CFBundleDisplayName: Pin16
         INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription: Connects to the OBD-II adapter in the truck to read live engine data.
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: "YES"
