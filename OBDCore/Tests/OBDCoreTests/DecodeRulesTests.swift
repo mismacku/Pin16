@@ -134,12 +134,13 @@ final class DecodeRulesTests: XCTestCase {
         XCTAssertEqual(ShiftRange.label(bits: 0x40), "R")
         XCTAssertEqual(ShiftRange.label(bits: 0x20), "N")
         XCTAssertEqual(ShiftRange.label(bits: 0x10), "D")
-        XCTAssertEqual(ShiftRange.label(bits: 0x18), "D")
         XCTAssertEqual(ShiftRange.label(bits: 0x00), "0x0")
     }
 
-    /// The three lowest lever positions, as the truck reported them on 2026-12-05.
-    func testShiftRangeLabelsBelowFour() {
+    /// The lever positions below D, as the truck reported them on 2026-12-05.
+    func testShiftRangeLabelsBelowDrive() {
+        // The session's log: 2506000010000000 in D, 2506000018000000 in 4.
+        XCTAssertEqual(ShiftRange.label(bits: 0x18), "4")
         XCTAssertEqual(ShiftRange.label(bits: 0x04), "3")
         XCTAssertEqual(ShiftRange.label(bits: 0x02), "2")
         XCTAssertEqual(ShiftRange.label(bits: 0x03), "L")

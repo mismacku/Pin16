@@ -39,19 +39,24 @@ public enum ImperialUnits {
 /// The shift lever's position from the `gear_bits` field. This is where the lever sits
 /// (P R N D 4 3 2 L), not the gear the transmission is in.
 ///
-/// P, R, N and D each have a bit of their own in the high half of the byte. The three
-/// lowest positions leave the high half empty and use the low half, as read on the truck
-/// on 2026-12-05 with the key on and the engine off: 3 = 0x04, 2 = 0x02, L = 0x03.
+/// P, R, N and D each have a bit of their own in the high half of the byte. The rest
+/// were read on the truck on 2026-12-05 with the key on and the engine off:
 ///
-/// Bit 0x08 has only been seen together with D, and what it marks is not settled, so D
-/// with it still reads D. Any other value is shown raw rather than guessed at.
+/// * 4 is D's bit with 0x08 added (0x18). The log of that session shows the byte go from
+///   0x10 to 0x18 as the lever moved from D to 4.
+/// * The three lowest positions leave the high half empty: 3 = 0x04, 2 = 0x02, L = 0x03.
+///
+/// Earlier drives also showed 0x18 for the first minute or two with the lever believed
+/// to be in D, so the byte may be the range the transmission is working in rather than
+/// the bare lever, and a cold start in D may read 4 for a while. Any value not listed
+/// here is shown raw rather than guessed at.
 public enum ShiftRange {
 
     public static func label(bits: Int) -> String {
         if bits & 0x80 != 0 { return "P" }
         if bits & 0x40 != 0 { return "R" }
         if bits & 0x20 != 0 { return "N" }
-        if bits & 0x10 != 0 { return "D" }
+        if bits & 0x10 != 0 { return bits & 0x08 != 0 ? "4" : "D" }
         switch bits {
         case 0x04: return "3"
         case 0x02: return "2"
