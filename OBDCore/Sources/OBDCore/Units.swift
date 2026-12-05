@@ -36,8 +36,15 @@ public enum ImperialUnits {
     }
 }
 
-/// The shift lever's range from the `gear_bits` field: one bit per position.
-/// This is the lever position, not the engaged gear.
+/// The shift lever's position from the `gear_bits` field. This is where the lever sits
+/// (P R N D 4 3 2 L), not the gear the transmission is in.
+///
+/// P, R, N and D each have a bit of their own in the high half of the byte. The three
+/// lowest positions leave the high half empty and use the low half, as read on the truck
+/// on 2026-12-05 with the key on and the engine off: 3 = 0x04, 2 = 0x02, L = 0x03.
+///
+/// Bit 0x08 has only been seen together with D, and what it marks is not settled, so D
+/// with it still reads D. Any other value is shown raw rather than guessed at.
 public enum ShiftRange {
 
     public static func label(bits: Int) -> String {
@@ -45,6 +52,11 @@ public enum ShiftRange {
         if bits & 0x40 != 0 { return "R" }
         if bits & 0x20 != 0 { return "N" }
         if bits & 0x10 != 0 { return "D" }
-        return "0x" + String(bits, radix: 16, uppercase: true)
+        switch bits {
+        case 0x04: return "3"
+        case 0x02: return "2"
+        case 0x03: return "L"
+        default: return "0x" + String(bits, radix: 16, uppercase: true)
+        }
     }
 }
