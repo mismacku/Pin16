@@ -21,6 +21,16 @@ struct Recording: Identifiable, Equatable {
     /// file beside it named `<name>.<something>`, such as a GPS track. This is what is
     /// shared, and what is deleted.
     let files: [URL]
+
+    /// The GPS track recorded beside it, `<name>.gps.csv`, if there is one.
+    var track: URL? {
+        files.first { $0.lastPathComponent == name + ".gps.csv" }
+    }
+
+    /// Reads the CSV and its sidecar, for playing back and drawing.
+    func read() throws -> CaptureReading {
+        try CaptureReading.load(csv: csv, sidecar: sidecar)
+    }
 }
 
 /// The recordings kept on the phone, and what the owner has ticked to record.

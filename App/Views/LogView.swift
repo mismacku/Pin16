@@ -1,7 +1,8 @@
 import OBDCore
 import SwiftUI
 
-/// The Log tab: record a drive, and keep the recordings.
+/// The Log tab: record a drive, keep the recordings, and open one to see it drawn or
+/// play it back on the gauges.
 ///
 /// A recording is a capture in the format the owner's analysis tools read: a CSV with
 /// one row per pass and a `.meta.json` beside it (see `CaptureWriter`). They are kept
@@ -27,12 +28,16 @@ struct LogView: View {
                 ForEach(recordings.days, id: \.self) { day in
                     Section {
                         ForEach(recordings.recordings(on: day)) { recording in
-                            RecordingRow(recording: recording)
-                                .swipeActions {
-                                    Button("Delete", role: .destructive) {
-                                        doomed = recording
-                                    }
+                            NavigationLink {
+                                PlaybackView(recording: recording)
+                            } label: {
+                                RecordingRow(recording: recording)
+                            }
+                            .swipeActions {
+                                Button("Delete", role: .destructive) {
+                                    doomed = recording
                                 }
+                            }
                         }
                     } header: {
                         HStack {
@@ -112,9 +117,14 @@ struct LogView: View {
                 Label("Record", systemImage: "record.circle")
                     .font(.headline)
             }
-            .disabled(!model.isConnected)
+            .disabled(!model.isConnected || model.replaying != nil)
 
-            if !model.isConnected {
+            if model.replaying != nil {
+                // A replay is not the truck: nothing from it may be kept as if it were.
+                Text("A recording is playing back. Close it and connect to the truck to record.")
+                    .font(.footnote)
+                    .foregroundStyle(Color.secondary)
+            } else if !model.isConnected {
                 Text("Connect to the truck to record.")
                     .font(.footnote)
                     .foregroundStyle(Color.secondary)
@@ -244,7 +254,7 @@ private struct StartRecordingSheet: View {
                     Button("Start") {
                         start()
                     }
-                    .disabled(reads == 0 || !model.isConnected)
+                    .disabled(reads == 0 || !model.isConnected || model.replaying != nil)
                 }
             }
         }
