@@ -65,6 +65,8 @@ final class DriveComputer: ObservableObject {
     private var tripSaved = Date()
 
     private let defaults: UserDefaults
+    /// The read values everything here is worked out from.
+    private static let sources: Set<String> = ["maf", "rpm", "speed", "throttle", "lambda_b1", "lambda_b2"]
     private static let tripKey = "driveTrip"
     private static let sprintsKey = "driveSprints"
     private static let refreshNanoseconds: UInt64 = 250_000_000
@@ -96,7 +98,7 @@ final class DriveComputer: ObservableObject {
         guard !isAttached else { return }
         isAttached = true
 
-        model.addDerived(fields: Self.fields) { [weak self, weak model, weak settings] values, now in
+        model.addDerived(fields: Self.fields, from: Self.sources) { [weak self, weak model, weak settings] values, now in
             guard let self = self else { return }
             self.take(
                 &values,

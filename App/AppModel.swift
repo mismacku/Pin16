@@ -69,6 +69,8 @@ final class AppModel: ObservableObject {
     /// screens see any of them. It gets the latest values and the time of the reply.
     typealias Derivation = (_ values: inout [String: Double], _ now: Date) -> Void
     private var derivations: [Derivation] = []
+    /// For each worked-out field, the read values it is worked out from (see `watchedPolls`).
+    private var derivedSources: [String: Set<String>] = [:]
 
     private var session: ELM327Session?
     private var pollTask: Task<Void, Never>?
@@ -232,10 +234,14 @@ final class AppModel: ObservableObject {
 
     /// Adds fields that are worked out from the decoded values (fuel economy, power),
     /// with the step that fills them in on every reply. The screens list them and they
-    /// can go on a page like any other value.
-    func addDerived(fields new: [Field], _ derivation: @escaping Derivation) {
+    /// can go on a page like any other value. `sources` names the read values they are
+    /// worked out from, so that a screen showing only these still has those read often.
+    func addDerived(fields new: [Field], from sources: Set<String> = [], _ derivation: @escaping Derivation) {
         add(new)
         derivations.append(derivation)
+        for field in new {
+            derivedSources[field.name] = sources
+        }
     }
 
     /// Adds fields whose values come from the phone itself (GPS, motion). Set them with
@@ -298,6 +304,9 @@ final class AppModel: ObservableObject {
         if names.contains(BoostEstimate.field.name) {
             // Worked out from airflow and engine speed, which share the engine block.
             names.insert("rpm")
+        }
+        for (name, sources) in derivedSources where names.contains(name) {
+            names.formUnion(sources)
         }
         return rules.polls(for: names)
     }
@@ -405,6 +414,10 @@ final class AppModel: ObservableObject {
     func startRecording(name: String, list: String, polls: [Poll], in directory: URL) throws {
         guard isConnected, let session = session else {
             throw OBDError.notConnected
+        }
+        guard replaying == nil else {
+            // Nothing played back may be written down as if it came from the truck.
+            throw OBDError.transport("A recording being played back cannot be recorded.")
         }
         guard capture == nil else { return }
         let fallback = "drive-" + String(CaptureFormat.timestamp(Date(), timeZone: .current).dropFirst(11).prefix(5))

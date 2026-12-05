@@ -159,8 +159,8 @@ final class CaptureReaderTests: XCTestCase {
             """
         let points = try TrackReader.read(text)
         XCTAssertEqual(points, [
-            TrackPoint(elapsed: 0, latitude: 10.5, longitude: -20.25, speed: 12.5),
-            TrackPoint(elapsed: 2, latitude: 10.6, longitude: -20.30, speed: nil),
+            RecordedFix(elapsed: 0, latitude: 10.5, longitude: -20.25, speed: 12.5),
+            RecordedFix(elapsed: 2, latitude: 10.6, longitude: -20.30, speed: nil),
         ])
         XCTAssertThrowsError(try TrackReader.read("time,elapsed_s,x,y\n"))
     }

@@ -13,6 +13,20 @@ enum Presentation {
 
     static let styles: [String: Style] = [
         "speed": Style(title: "Speed", decimals: 0),
+        // Worked out on the phone from what is read: estimates, and titled as such.
+        "mpg": Style(title: "Fuel economy (est.)", decimals: 1),
+        "fuel_rate": Style(title: "Fuel flow (est.)", decimals: 2),
+        "mpg_trip": Style(title: "Trip average (est.)", decimals: 1),
+        "power": Style(title: "Engine power (est.)", decimals: 0),
+        "torque": Style(title: "Engine torque (est.)", decimals: 0),
+        "power_wheel": Style(title: "Wheel power (est.)", decimals: 0),
+        // From the phone's own sensors.
+        "gps_speed": Style(title: "GPS speed", decimals: 0),
+        "altitude": Style(title: "Altitude (GPS)", decimals: 0),
+        "g_long": Style(title: "Longitudinal g", decimals: 2),
+        "g_lat": Style(title: "Lateral g", decimals: 2),
+        "pitch": Style(title: "Pitch", decimals: 1),
+        "roll": Style(title: "Roll", decimals: 1),
         "rpm": Style(title: "Engine speed", decimals: 0),
         "coolant": Style(title: "Coolant", decimals: 0),
         "atf_temp": Style(title: "Transmission fluid", decimals: 0),
@@ -52,10 +66,12 @@ enum Presentation {
 
     static let order: [String] = [
         "speed", "rpm", "coolant", "atf_temp", "gear_bits", "gear_commanded", "lockup", "load",
-        "throttle", "boost", "accel_pedal", "maf", "iat", "advance", "trim_b1", "trim_b2",
+        "throttle", "boost", "mpg", "fuel_rate", "mpg_trip", "power", "torque", "power_wheel",
+        "accel_pedal", "maf", "iat", "advance", "trim_b1", "trim_b2",
         "short_trim_b1", "short_trim_b2", "afr_b1", "afr_b2", "lambda_b1", "lambda_b2", "o2_voltage", "cat_temp_1", "cat_temp_2", "battery",
         "baro", "runtime", "cam_target_b1", "cam_advance_b1", "cam_target_b2", "cam_advance_b2",
         "throttle_rel", "throttle_e", "accel_pedal_g", "iat_dup",
+        "gps_speed", "altitude", "g_long", "g_lat", "pitch", "roll",
     ]
 
     static func title(for field: Field) -> String {

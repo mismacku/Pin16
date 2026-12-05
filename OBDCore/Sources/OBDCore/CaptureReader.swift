@@ -216,7 +216,7 @@ public struct CaptureReading: Equatable, Sendable {
 }
 
 /// One fix of a GPS track recorded beside a capture.
-public struct TrackPoint: Equatable, Sendable {
+public struct RecordedFix: Equatable, Sendable {
     /// Seconds since the capture started.
     public let elapsed: TimeInterval
     public let latitude: Double
@@ -237,7 +237,7 @@ public struct TrackPoint: Equatable, Sendable {
 /// later does not break it.
 public enum TrackReader {
 
-    public static func read(_ text: String) throws -> [TrackPoint] {
+    public static func read(_ text: String) throws -> [RecordedFix] {
         let lines = CaptureReading.completeLines(of: text)
         guard let first = lines.first else { throw CaptureReadError.notACapture }
         let header = CaptureReading.cells(of: first.replacingOccurrences(of: "\u{FEFF}", with: ""))
@@ -248,7 +248,7 @@ public enum TrackReader {
         }
         let speedColumn = header.firstIndex(of: "speed_mps")
 
-        var points: [TrackPoint] = []
+        var points: [RecordedFix] = []
         for line in lines.dropFirst() {
             let cells = CaptureReading.cells(of: line)
             guard cells.count > max(elapsedColumn, latColumn, lonColumn),
@@ -259,12 +259,12 @@ public enum TrackReader {
             if let column = speedColumn, column < cells.count {
                 speed = Double(cells[column])
             }
-            points.append(TrackPoint(elapsed: elapsed, latitude: lat, longitude: lon, speed: speed))
+            points.append(RecordedFix(elapsed: elapsed, latitude: lat, longitude: lon, speed: speed))
         }
         return points
     }
 
-    public static func load(_ url: URL) throws -> [TrackPoint] {
+    public static func load(_ url: URL) throws -> [RecordedFix] {
         let data = try Data(contentsOf: url)
         guard let text = String(data: data, encoding: .utf8) else {
             throw CaptureReadError.unreadable

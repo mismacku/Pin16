@@ -299,7 +299,7 @@ private struct Loaded: Sendable {
                 loaded.failure = error.localizedDescription
             }
             if let trackFile = trackFile, let points = try? TrackReader.load(trackFile) {
-                loaded.track = points.map { (point: TrackPoint) in
+                loaded.track = points.map { (point: RecordedFix) in
                     RoutePoint(seconds: point.elapsed, latitude: point.latitude, longitude: point.longitude)
                 }
             }
