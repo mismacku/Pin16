@@ -43,6 +43,8 @@ final class AppModel: ObservableObject {
     private var session: ELM327Session?
     private var pollTask: Task<Void, Never>?
     private var emptyPasses = 0
+    /// Lay `SampleDrive` over the demo's values. For screenshots.
+    private let sampleDrive: Bool
 
     private static let emptyPassLimit = 5
     /// The shortest time one pass over the blocks may take: at most five passes a second.
@@ -53,7 +55,8 @@ final class AppModel: ObservableObject {
         "rpm", "load", "throttle", "maf", "speed", "gear_bits", "gear_commanded", "lockup",
     ]
 
-    init() {
+    init(sampleDrive: Bool = false) {
+        self.sampleDrive = sampleDrive
         do {
             rules = try Rules.bundled().addingStandardFields()
             rulesError = nil
@@ -182,6 +185,10 @@ final class AppModel: ObservableObject {
         latest[BoostEstimate.field.name] = BoostEstimate.boost(from: latest)
         // The catalyst temperatures are the ECU's model, which is stale until the engine runs.
         latest = ModelledValues.withoutStale(latest)
+        // For screenshots, and only ever over the demo's values.
+        if sampleDrive, case .connected(let demo) = link, demo {
+            latest.merge(SampleDrive.values) { _, new in new }
+        }
         if latest != values {
             values = latest
         }

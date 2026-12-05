@@ -44,14 +44,14 @@ struct DashView: View {
                 }
                 .fixedSize(horizontal: false, vertical: true)
 
-                levels(spacing: 14)
+                levels(spacing: 14, legend: true)
 
                 HStack(spacing: 0) {
-                    StripCell(title: "Coolant", text: reading("coolant"))
+                    StripCell(title: "Coolant", text: reading("coolant"), level: level("coolant"))
                     Divider()
-                    StripCell(title: "Trans fluid", text: reading("atf_temp"))
+                    StripCell(title: "Trans fluid", text: reading("atf_temp"), level: level("atf_temp"))
                     Divider()
-                    StripCell(title: "Intake air", text: reading("iat"))
+                    StripCell(title: "Intake air", text: reading("iat"), level: level("iat"))
                 }
                 .frame(height: 56)
                 .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 14))
@@ -74,7 +74,7 @@ struct DashView: View {
                 TachBlock(rpm: model.values["rpm"], text: shown("rpm").value, numberSize: 96, barHeight: 20)
                     .frame(maxWidth: .infinity)
 
-                levels(spacing: 16)
+                levels(spacing: 16, legend: false)
                     .frame(width: 210)
             }
             .frame(maxHeight: .infinity)
@@ -87,9 +87,9 @@ struct DashView: View {
                 }
                 Spacer(minLength: 0)
                 StripItem(title: "Speed", text: reading("speed"))
-                StripItem(title: "Coolant", text: reading("coolant"))
-                StripItem(title: "Trans fluid", text: reading("atf_temp"))
-                StripItem(title: "Intake air", text: reading("iat"))
+                StripItem(title: "Coolant", text: reading("coolant"), level: level("coolant"))
+                StripItem(title: "Trans fluid", text: reading("atf_temp"), level: level("atf_temp"))
+                StripItem(title: "Intake air", text: reading("iat"), level: level("iat"))
             }
             .padding(.horizontal, 16)
             .frame(height: 48)
@@ -99,11 +99,21 @@ struct DashView: View {
         .padding(.vertical, 10)
     }
 
-    private func levels(spacing: CGFloat) -> some View {
+    /// Load, throttle and boost. `legend` names the two ends of the boost bar, where
+    /// there is room for a line under it.
+    private func levels(spacing: CGFloat, legend: Bool) -> some View {
         VStack(spacing: spacing) {
             LevelRow(title: "Load", text: shown("load").value, unit: "%", bar: .level(percent("load")))
             LevelRow(title: "Throttle", text: shown("throttle").value, unit: "%", bar: .level(percent("throttle")))
-            LevelRow(title: "Boost", tag: "est.", text: shown("boost").value, unit: "psi", bar: .centered(boostFraction))
+            LevelRow(
+                title: "Boost",
+                tag: "est.",
+                text: boostText,
+                unit: "psi",
+                bar: .centered(boostFraction),
+                tint: isInBoost ? DashColor.boost : nil,
+                ends: legend ? (leading: "vacuum", trailing: "boost") : nil
+            )
         }
     }
 
@@ -121,11 +131,35 @@ struct DashView: View {
         return Presentation.text(for: field, value: value)
     }
 
-    /// The boost estimate as a share of the bar: below zero is vacuum, above it boost.
+    /// The boost estimate in psi: below zero is vacuum, above it boost.
+    private var boostPsi: Double? {
+        guard let value = model.values[BoostEstimate.field.name] else { return nil }
+        return ImperialUnits.convert(value, unit: BoostEstimate.field.unit).value
+    }
+
+    /// The boost estimate as a share of the bar.
     private var boostFraction: Double {
-        guard let value = model.values[BoostEstimate.field.name] else { return 0 }
-        let psi = ImperialUnits.convert(value, unit: BoostEstimate.field.unit).value
-        return psi / Self.boostFullScale
+        (boostPsi ?? 0) / Self.boostFullScale
+    }
+
+    /// Above atmospheric by enough to show as more than zero.
+    private var isInBoost: Bool {
+        (boostPsi ?? 0) >= 0.05
+    }
+
+    /// The boost reading, with a plus sign once it is above atmospheric.
+    private var boostText: String {
+        let text = shown("boost").value
+        return isInBoost ? "+" + text : text
+    }
+
+    /// How a field's reading stands against its limits (see `GaugeLimits`).
+    private func level(_ name: String) -> GaugeLevel {
+        guard let value = model.values[name],
+              let field = model.fields.first(where: { $0.name == name }) else {
+            return .normal
+        }
+        return GaugeLimits.level(for: field, value: value)
     }
 
     /// A field's number and unit together, e.g. "183 °F".
@@ -160,6 +194,8 @@ private func valueColor(_ text: String) -> Color {
 // MARK: - Engine speed
 
 /// The engine speed: a large number over a twelve-segment bar, 500 rpm to a segment.
+/// The top of the bar is tinted where `GaugeLimits` puts the caution and danger zones,
+/// and the number takes a zone's colour while the engine is in it.
 private struct TachBlock: View {
     let rpm: Double?
     let text: String
@@ -168,6 +204,16 @@ private struct TachBlock: View {
 
     /// The right-hand end of the bar. A scale, not a red line.
     private static let fullScale = 6000.0
+
+    private var level: GaugeLevel {
+        rpm.map { GaugeLimits.level(field: "rpm", shown: $0) } ?? .normal
+    }
+
+    private func scaleColor(_ thousand: Int) -> Color {
+        GaugeLimits.level(field: "rpm", shown: Double(thousand) * 1000) == .danger
+            ? DashColor.danger
+            : Color.secondary
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -179,16 +225,17 @@ private struct TachBlock: View {
             Text(text)
                 .font(.system(size: numberSize, weight: .semibold, design: .rounded))
                 .monospacedDigit()
-                .foregroundStyle(valueColor(text))
+                .foregroundStyle(DashColor.text(for: level) ?? valueColor(text))
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
 
-            SegmentBar(fraction: (rpm ?? 0) / Self.fullScale)
+            SegmentBar(fraction: (rpm ?? 0) / Self.fullScale, fullScale: Self.fullScale)
                 .frame(height: barHeight)
 
             HStack(spacing: 0) {
                 ForEach(0..<7, id: \.self) { thousand in
                     Text(String(thousand))
+                        .foregroundStyle(scaleColor(thousand))
                     if thousand < 6 {
                         Spacer(minLength: 0)
                     }
@@ -206,15 +253,22 @@ private struct TachBlock: View {
 
 private struct SegmentBar: View {
     let fraction: Double
+    /// The engine speed at the bar's right-hand end, which places the zones.
+    let fullScale: Double
 
     private static let segments = 12
 
     var body: some View {
         HStack(spacing: 3) {
             ForEach(0..<Self.segments, id: \.self) { index in
-                Segment(lit: Self.lit(index, of: fraction))
+                Segment(lit: Self.lit(index, of: fraction), zone: zone(index))
             }
         }
+    }
+
+    /// The zone a segment lies in, judged by the engine speed at its left edge.
+    private func zone(_ index: Int) -> GaugeLevel {
+        GaugeLimits.level(field: "rpm", shown: fullScale * Double(index) / Double(Self.segments))
     }
 
     /// How much of one segment is lit, 0 to 1.
@@ -226,12 +280,13 @@ private struct SegmentBar: View {
 
 private struct Segment: View {
     let lit: Double
+    let zone: GaugeLevel
 
     var body: some View {
         GeometryReader { proxy in
             ZStack(alignment: .leading) {
-                Color(uiColor: .tertiarySystemFill)
-                Color.primary
+                DashColor.unlit(zone)
+                DashColor.lit(zone)
                     .frame(width: proxy.size.width * CGFloat(lit))
             }
         }
@@ -374,6 +429,10 @@ private struct LevelRow: View {
     let text: String
     let unit: String
     let bar: Bar
+    /// A colour for the value while it means something, such as being in boost.
+    var tint: Color? = nil
+    /// Names for the bar's two ends, shown small beneath it.
+    var ends: (leading: String, trailing: String)? = nil
 
     var body: some View {
         VStack(spacing: 6) {
@@ -393,7 +452,7 @@ private struct LevelRow: View {
                 Text(text)
                     .font(.system(size: 26, weight: .semibold, design: .rounded))
                     .monospacedDigit()
-                    .foregroundStyle(valueColor(text))
+                    .foregroundStyle(tint ?? valueColor(text))
                     .lineLimit(1)
                 Text(unit)
                     .font(.footnote)
@@ -406,6 +465,16 @@ private struct LevelRow: View {
                 LevelBar(fraction: fraction)
             case .centered(let fraction):
                 CenteredBar(fraction: fraction)
+            }
+
+            if let ends = ends {
+                HStack {
+                    Text(ends.leading)
+                    Spacer(minLength: 0)
+                    Text(ends.trailing)
+                }
+                .font(.caption2)
+                .foregroundStyle(Color.secondary)
             }
         }
         .accessibilityElement(children: .ignore)
@@ -429,7 +498,7 @@ private struct LevelBar: View {
     }
 }
 
-/// A bar that grows from a mark in the middle: grey to the left for vacuum, the accent
+/// A bar that grows from a mark in the middle: grey to the left for vacuum, the boost
 /// colour to the right for boost.
 private struct CenteredBar: View {
     let fraction: Double
@@ -443,7 +512,7 @@ private struct CenteredBar: View {
             ZStack(alignment: .leading) {
                 Color(uiColor: .tertiarySystemFill)
                 Rectangle()
-                    .fill(clamped >= 0 ? Color.accentColor : Color(uiColor: .systemGray))
+                    .fill(clamped >= 0 ? DashColor.boost : Color(uiColor: .systemGray))
                     .frame(width: length)
                     .offset(x: clamped >= 0 ? half : half - length)
                 Rectangle()
@@ -457,20 +526,38 @@ private struct CenteredBar: View {
     }
 }
 
+/// A strip reading's title. While the reading is high it takes the level's colour and a
+/// warning mark, so the colour is not the only sign.
+private struct StripTitle: View {
+    let title: String
+    let level: GaugeLevel
+
+    var body: some View {
+        HStack(spacing: 3) {
+            if level != .normal {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .accessibilityLabel(level == .danger ? "Too high" : "High")
+            }
+            Text(title)
+        }
+        .foregroundStyle(DashColor.text(for: level) ?? Color.secondary)
+    }
+}
+
 /// One cell of the upright strip: a small title over its reading.
 private struct StripCell: View {
     let title: String
     let text: String
+    var level: GaugeLevel = .normal
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(title)
+            StripTitle(title: title, level: level)
                 .font(.caption2)
-                .foregroundStyle(Color.secondary)
             Text(text)
                 .font(.body.weight(.semibold))
                 .monospacedDigit()
-                .foregroundStyle(valueColor(text))
+                .foregroundStyle(DashColor.text(for: level) ?? valueColor(text))
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
         }
@@ -484,16 +571,16 @@ private struct StripCell: View {
 private struct StripItem: View {
     let title: String
     let text: String
+    var level: GaugeLevel = .normal
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text(title)
+            StripTitle(title: title, level: level)
                 .font(.caption)
-                .foregroundStyle(Color.secondary)
             Text(text)
                 .font(.subheadline.weight(.semibold))
                 .monospacedDigit()
-                .foregroundStyle(valueColor(text))
+                .foregroundStyle(DashColor.text(for: level) ?? valueColor(text))
         }
         .lineLimit(1)
         .accessibilityElement(children: .combine)

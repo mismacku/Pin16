@@ -9,6 +9,8 @@ import Foundation
 ///     -samplepages   show two filled-in custom pages instead of the saved ones
 ///     -page 1        open the Dash tab on a page: 0 is the Dash, 1 the first custom page
 ///     -edit          open that page ready for editing
+///     -sampledrive   with -demo: show a hard pull (high revs, boost, hot fluids), so the
+///                    Dash's caution and danger colours can be seen
 ///
 /// None of them changes what the app can send. The demo adapter has no radio behind it,
 /// and a real link still goes through `ELM327Session` and `ReadOnlyPolicy`.
@@ -25,6 +27,7 @@ struct LaunchOptions {
     let landscape: Bool
     let samplePages: Bool
     let edit: Bool
+    let sampleDrive: Bool
     let tab: Tab
     let page: Int
 
@@ -33,6 +36,7 @@ struct LaunchOptions {
         landscape = arguments.contains("-landscape")
         samplePages = arguments.contains("-samplepages")
         edit = arguments.contains("-edit")
+        sampleDrive = arguments.contains("-sampledrive")
         tab = Self.value(after: "-tab", in: arguments).flatMap { Tab(rawValue: $0.lowercased()) } ?? .dash
         page = max(Self.value(after: "-page", in: arguments).flatMap { Int($0) } ?? 0, 0)
     }
