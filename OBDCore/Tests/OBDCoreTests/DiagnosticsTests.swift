@@ -22,7 +22,7 @@ final class DiagnosticsTests: XCTestCase {
 
         // 01: the PID, then A B C D.
         let readiness = try await session.request([0x01, 0x01])
-        XCTAssertEqual(readiness, [0x01, 0x00, 0x07, 0x65, 0x05])
+        XCTAssertEqual(readiness, [0x01, 0x81, 0x07, 0x65, 0x05])
 
         // 02: the PID, then the frame number, then the data.
         let rpm = try await session.request([0x02, 0x0C, 0x00])
@@ -93,12 +93,13 @@ final class DiagnosticsTests: XCTestCase {
         let (session, transport) = try await demoSession()
         let readiness = try await session.readReadiness()
 
-        XCTAssertFalse(readiness.status.lampOn)
-        XCTAssertEqual(readiness.status.storedCodeCount, 0)
+        // The demo has one code stored, with the lamp on.
+        XCTAssertTrue(readiness.status.lampOn)
+        XCTAssertEqual(readiness.status.storedCodeCount, 1)
         let incomplete = readiness.status.monitors.filter { $0.supported && !$0.complete }.map(\.monitor)
         XCTAssertEqual(incomplete, [.catalyst, .evaporativeSystem])
 
-        XCTAssertEqual(readiness.kilometresWithLampOn, 0)
+        XCTAssertEqual(readiness.kilometresWithLampOn, 37)
         XCTAssertEqual(readiness.kilometresSinceCleared, 1234)
         XCTAssertEqual(try XCTUnwrap(readiness.milesSinceCleared), 766.77, accuracy: 0.01)
         XCTAssertEqual(readiness.warmUpsSinceCleared, 42)

@@ -2,17 +2,23 @@ import OBDCore
 import SwiftUI
 
 /// Fault codes and identification, with the way to the diagnostics screens (readiness,
-/// freeze frame, monitor tests). Read only: there is no clear button because the app has
-/// no way to send one.
+/// freeze frame, monitor tests).
+///
+/// Everything here reads, except Clear codes: the one thing the app can change on the
+/// truck. It says what will be lost and waits for the owner to agree, and that agreement
+/// is the only thing that calls `AppModel.clearCodes()`.
 struct CodesView: View {
     @EnvironmentObject private var model: AppModel
     /// The diagnostics screens' results. Owned here, so they outlast each screen.
     @StateObject private var diagnostics = DiagnosticsModel()
     @State private var path: [DiagnosticsScreen]
+    @State private var isConfirmingClear: Bool
 
-    /// `open` pushes one diagnostics screen at launch, for screenshots.
-    init(open: DiagnosticsScreen? = nil) {
+    /// `open` pushes one diagnostics screen at launch, and `confirmClear` opens the
+    /// question Clear codes asks, both for screenshots. Neither clears anything.
+    init(open: DiagnosticsScreen? = nil, confirmClear: Bool = false) {
         _path = State(initialValue: open.map { [$0] } ?? [])
+        _isConfirmingClear = State(initialValue: confirmClear)
     }
 
     var body: some View {
@@ -24,7 +30,14 @@ struct CodesView: View {
                     } label: {
                         Label("Read codes", systemImage: "arrow.clockwise")
                     }
-                    .disabled(!model.isConnected || model.isReadingCodes)
+                    .disabled(!canUseTheTruck)
+
+                    Button(role: .destructive) {
+                        isConfirmingClear = true
+                    } label: {
+                        Label("Clear codes", systemImage: "trash")
+                    }
+                    .disabled(!canUseTheTruck)
 
                     if !model.codesMessage.isEmpty {
                         Text(model.codesMessage)
@@ -32,7 +45,7 @@ struct CodesView: View {
                             .foregroundStyle(Color.secondary)
                     }
                 } footer: {
-                    Text("This app only reads. It cannot clear codes or change anything on the truck.")
+                    Text(footnote)
                 }
 
                 Section {
@@ -48,7 +61,7 @@ struct CodesView: View {
                 } header: {
                     Text("Diagnostics")
                 } footer: {
-                    Text("Which emissions monitors have run, the values kept with a code, and the ECU's own test results. Read only, like everything here.")
+                    Text("Which emissions monitors have run, the values kept with a code, and the ECU's own test results.")
                 }
 
                 codeSection("Stored", model.storedCodes)
@@ -65,7 +78,45 @@ struct CodesView: View {
             .navigationDestination(for: DiagnosticsScreen.self) { screen in
                 destination(screen)
             }
+            .confirmationDialog("Clear the fault codes?", isPresented: $isConfirmingClear, titleVisibility: .visible) {
+                Button("Clear codes", role: .destructive) {
+                    Task {
+                        await model.clearCodes()
+                        // Readiness, the freeze frame and the test results all changed.
+                        diagnostics.forget()
+                    }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text(clearWarning)
+            }
         }
+    }
+
+    /// Reading and clearing both need the truck (or the demo) on the other end, with
+    /// nothing else of the kind under way. A recording played back has no codes in it.
+    private var canUseTheTruck: Bool {
+        model.isConnected && model.replaying == nil && !model.isReadingCodes && !model.isClearingCodes
+    }
+
+    private var footnote: String {
+        if model.replaying != nil {
+            return "Codes are not part of a recording. Close the playback and connect to the truck to read them."
+        }
+        return "Reading changes nothing. Clear codes is the one thing this app can change on the truck, and it asks first."
+    }
+
+    /// What the owner agrees to. A running engine is mentioned because the ECU may then
+    /// refuse; the app does not stop the attempt.
+    private var clearWarning: String {
+        var text = "The engine computer forgets its stored and pending codes, the freeze frame and its monitors' test results, and the check-engine light goes out. "
+            + "Readiness starts over, so an emissions test can fail until the truck has checked itself again. "
+            + "A fault that is still there sets its code again, and permanent codes stay until the truck clears them itself. "
+            + "Do it with the ignition on and the engine stopped."
+        if (model.values["rpm"] ?? 0) > 300 {
+            text += " The engine is running now, so the truck may refuse."
+        }
+        return text
     }
 
     @ViewBuilder

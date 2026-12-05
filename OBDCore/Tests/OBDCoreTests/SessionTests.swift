@@ -91,8 +91,11 @@ final class SessionTests: XCTestCase {
         let session = ELM327Session(transport: transport)
         try await session.start()
 
+        // The demo has one misfire code stored, and nothing pending.
         let stored = try await session.readCodes(service: 0x03)
-        XCTAssertEqual(stored, [])
+        XCTAssertEqual(stored, [DTC(code: "P0300")])
+        let pending = try await session.readCodes(service: 0x07)
+        XCTAssertEqual(pending, [])
         let vin = try await session.readVIN()
         XCTAssertEqual(vin, DemoAdapter.demoVIN)
         let calibrations = try await session.readCalibrationIDs()
@@ -134,6 +137,52 @@ final class SessionTests: XCTestCase {
 
         XCTAssertEqual(transport.sent, sentBefore + ["04"])
         await session.stop()
+    }
+
+    /// The demo adapter behaves as an ECU does after a clear: the stored code, the lamp
+    /// and the freeze frame go, readiness starts over, the monitor tests report zeros,
+    /// and the permanent code stays.
+    func testTheDemoAdapterForgetsWhatAClearRemoves() async throws {
+        let session = ELM327Session(transport: DemoAdapter.makeTransport())
+        try await session.start()
+
+        let storedBefore = try await session.readCodes(service: 0x03)
+        XCTAssertEqual(storedBefore, [DTC(code: "P0300")])
+        let frameBefore = try await session.readFreezeFrame()
+        XCTAssertEqual(frameBefore.code, DTC(code: "P0300"))
+
+        try await session.clearCodes()
+
+        let stored = try await session.readCodes(service: 0x03)
+        XCTAssertEqual(stored, [])
+        let permanent = try await session.readCodes(service: 0x0A)
+        XCTAssertEqual(permanent, [DTC(code: "P0300")])
+        let frame = try await session.readFreezeFrame()
+        XCTAssertNil(frame.code)
+
+        let readiness = try await session.readReadiness()
+        XCTAssertFalse(readiness.status.lampOn)
+        XCTAssertEqual(readiness.status.storedCodeCount, 0)
+        XCTAssertTrue(readiness.status.monitors.filter(\.supported).allSatisfy { !$0.complete })
+        XCTAssertEqual(readiness.kilometresSinceCleared, 0)
+        XCTAssertEqual(readiness.warmUpsSinceCleared, 0)
+
+        let scan = try await session.readMonitors(progress: { _ in })
+        XCTAssertFalse(scan.results.isEmpty)
+        for test in scan.results.flatMap(\.tests) {
+            XCTAssertEqual(test.rawValue, 0)
+            XCTAssertEqual(test.rawMinimum, 0)
+            XCTAssertEqual(test.rawMaximum, 0)
+        }
+
+        // Another adapter starts as the first did: nothing is shared between them.
+        let other = ELM327Session(transport: DemoAdapter.makeTransport())
+        try await other.start()
+        let otherStored = try await other.readCodes(service: 0x03)
+        XCTAssertEqual(otherStored, [DTC(code: "P0300")])
+
+        await session.stop()
+        await other.stop()
     }
 
     func testARefusalToClearIsReported() async throws {

@@ -37,6 +37,21 @@ final class DiagnosticsModel: ObservableObject {
 
     // MARK: Reads
 
+    /// Drops everything read so far, so that each screen reads again when next opened.
+    /// For after the codes are cleared, which changes all three.
+    func forget() {
+        readiness = nil
+        readinessError = nil
+        readinessDate = nil
+        freezeFrame = nil
+        freezeFrameError = nil
+        freezeFrameDate = nil
+        monitors = nil
+        monitorsError = nil
+        monitorsDate = nil
+        monitorProgress = nil
+    }
+
     /// Reads readiness unless there is a reading to show already. For a screen appearing.
     func loadReadinessIfNeeded(_ app: AppModel) {
         if readiness == nil {

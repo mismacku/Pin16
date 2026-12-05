@@ -3,8 +3,12 @@ import Foundation
 /// A stand-in adapter for the Simulator and the tests. It answers the set-up commands
 /// like an ELM327 and replays one real pass of the truck's `21 xx` blocks, with the
 /// standard requests from the same drive, so the screens have true-to-life numbers
-/// without a truck. The diagnostics answers (readiness, freeze frame, monitor tests) are
-/// made up, in the formats the truck uses.
+/// without a truck. The diagnostics answers (a fault code, readiness, freeze frame,
+/// monitor tests) are made up, in the formats the truck uses.
+///
+/// The demo starts with one misfire code stored, so there is something to look at and
+/// to clear. A transport from `makeTransport()` remembers being cleared and then answers
+/// as an ECU does afterwards (see `respond(to:cleared:)`).
 public enum DemoAdapter {
 
     /// One pass captured from the truck on 2026-10-29: cruising at 42 mph in 4th. Each
@@ -32,20 +36,34 @@ public enum DemoAdapter {
     ]
 
     /// Made-up diagnostics answers for the demo, by request: the reply data, starting
-    /// with the echoed PID. They are not from the truck. `0101`: lamp off, no codes,
+    /// with the echoed PID. They are not from the truck. `0101`: lamp on, one code,
     /// spark ignition; misfire, fuel system and components complete; catalyst,
     /// evaporative system, oxygen sensor and its heater supported, with the catalyst and
-    /// evaporative system still incomplete. `0121`: 0 km with the lamp on. `0131`:
+    /// evaporative system still incomplete. `0121`: 37 km with the lamp on. `0131`:
     /// 1234 km since codes were cleared. `0130`: 42 warm-ups. `0141`: this drive, the
     /// catalyst and oxygen sensor monitors not yet finished. `014E` is left unanswered,
     /// as a truck may.
     public static let demoDiagnosticPIDs: [String: String] = [
-        "0101": "0100076505",
-        "0121": "210000",
+        "0101": "0181076505",
+        "0121": "210025",
         "0131": "3104d2",
         "0130": "302a",
         "0141": "4100076521",
     ]
+
+    /// The same requests just after the codes have been cleared: lamp off, no codes,
+    /// every supported monitor incomplete again, and the counters back at zero.
+    public static let demoClearedPIDs: [String: String] = [
+        "0101": "0100776565",
+        "0121": "210000",
+        "0131": "310000",
+        "0130": "3000",
+        "0141": "4100076565",
+    ]
+
+    /// The demo's one fault code: P0300, random misfire, the code its freeze frame was
+    /// stored for. It is stored and permanent, and not pending.
+    public static let demoCode: [UInt8] = [0x03, 0x00]
 
     /// The demo's one stored freeze frame (frame 0), by PID: the data bytes after the PID
     /// and frame number. Made up: a random misfire (P0300) at a warm idle. The bitmaps
@@ -92,12 +110,19 @@ public enum DemoAdapter {
     /// A made-up VIN for the demo. It is not a real vehicle's.
     public static let demoVIN = "DEMO0TACOMA000001"
 
+    /// A demo adapter that remembers having its codes cleared, for as long as it lives.
     public static func makeTransport() -> ScriptedTransport {
-        ScriptedTransport(respond: { DemoAdapter.respond(to: $0) })
+        let memory = DemoMemory()
+        return ScriptedTransport(respond: { memory.respond(to: $0) })
     }
 
     /// The adapter's output for one command line, without the prompt.
-    public static func respond(to command: String) -> String {
+    ///
+    /// `cleared` is whether the codes have been cleared (service 04) since they were set.
+    /// After a clear the stored code, the freeze frame and the lamp are gone, readiness
+    /// starts over, and the monitor tests report zeros until they have run again. The
+    /// permanent code stays, as it does on a truck until the fault has stayed away.
+    public static func respond(to command: String, cleared: Bool = false) -> String {
         if command.hasPrefix("AT") {
             switch command {
             case "ATZ", "ATI":
@@ -124,8 +149,9 @@ public enum DemoAdapter {
 
         case 0x01:
             let key = command.uppercased()
+            let diagnostics = cleared ? demoClearedPIDs : demoDiagnosticPIDs
             guard request.count == 2,
-                  let hex = capturedPIDs[key] ?? demoDiagnosticPIDs[key],
+                  let hex = capturedPIDs[key] ?? diagnostics[key],
                   let data = bytes(fromHex: hex) else { return "NO DATA" }
             return frames([0x41] + data)
 
@@ -133,6 +159,10 @@ public enum DemoAdapter {
             // Only frame 0 is stored.
             guard request.count == 3, request[2] == 0x00 else { return "NO DATA" }
             let pid = request[1]
+            if cleared {
+                // No frame is stored: the code that stored one reads 0000.
+                return pid == 0x02 ? frames([0x42, 0x02, 0x00, 0x00, 0x00]) : "NO DATA"
+            }
             if SupportBitmap.isBitmapID(pid) {
                 let bitmap = SupportBitmap.bytes(base: pid, ids: demoFreezeFrameIDs)
                 return frames([0x42, pid, 0x00] + bitmap)
@@ -148,11 +178,24 @@ public enum DemoAdapter {
                 return frames([0x46, monitor] + bitmap)
             }
             guard let hex = demoMonitors[monitor], let data = bytes(fromHex: hex) else { return "NO DATA" }
-            return frames([0x46] + data)
+            return frames([0x46] + (cleared ? notYetRun(data) : data))
 
-        case 0x03, 0x07, 0x0A:
-            // No codes stored: positive response, count 0.
-            return frames([service + 0x40, 0x00])
+        case 0x03:
+            // Stored: the one code, until it is cleared.
+            return frames(cleared ? [0x43, 0x00] : [0x43, 0x01] + demoCode)
+
+        case 0x07:
+            // Nothing pending: positive response, count 0.
+            return frames([0x47, 0x00])
+
+        case 0x0A:
+            // Permanent: a clear does not remove it.
+            return frames([0x4A, 0x01] + demoCode)
+
+        case 0x04:
+            // The clear itself: a positive response with nothing after it.
+            guard request.count == 1 else { return "NO DATA" }
+            return frames([0x44])
 
         case 0x09:
             guard request.count == 2 else { return "NO DATA" }
@@ -189,6 +232,17 @@ public enum DemoAdapter {
         return (ids + chain).sorted()
     }
 
+    /// Monitor test records as an ECU reports them before a test has run since a clear:
+    /// the value and both limits are zero. Each record is nine bytes, the last six of
+    /// which are those three numbers.
+    static func notYetRun(_ records: [UInt8]) -> [UInt8] {
+        var out = records
+        for index in out.indices where index % 9 >= 3 {
+            out[index] = 0x00
+        }
+        return out
+    }
+
     static func frames(_ payload: [UInt8]) -> String {
         ELMFormatter.lines(for: payload, id: 0x7E8).joined(separator: "\r")
     }
@@ -205,5 +259,21 @@ public enum DemoAdapter {
             index += 2
         }
         return out
+    }
+}
+
+/// What one demo adapter remembers between requests: whether its codes were cleared.
+final class DemoMemory: @unchecked Sendable {
+    private let lock = NSLock()
+    private var cleared = false
+
+    func respond(to command: String) -> String {
+        lock.lock()
+        defer { lock.unlock() }
+        let reply = DemoAdapter.respond(to: command, cleared: cleared)
+        if command == "04" {
+            cleared = true
+        }
+        return reply
     }
 }
