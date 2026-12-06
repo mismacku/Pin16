@@ -5,6 +5,11 @@
 # device; signing at export uses an App Store profile and a certificate Apple manages,
 # and needs neither a device nor a certificate stored here.
 #
+# The watch app is built by the same archive, inside the phone app, and signed by the same
+# export. With automatic signing and -allowProvisioningUpdates, the export registers the
+# watch app's bundle id (com.mismacku.pin16.watchkitapp) and makes its App Store profile
+# the first time, as it does for the phone app.
+#
 # Needs the repository secrets APPLE_TEAM_ID, ASC_KEY_ID, ASC_ISSUER_ID and ASC_KEY_P8
 # (see the README), and the app's record in App Store Connect.
 name: testflight
@@ -47,6 +52,8 @@ jobs:
         run: |
           sw_vers
           xcodebuild -version
+          # The archive builds the watch app too, so the watchOS SDK must be listed here.
+          xcodebuild -showsdks
 
       - name: Generate the Xcode project
         run: |
@@ -64,6 +71,11 @@ jobs:
           CODE_SIGNING_ALLOWED=NO
           DEVELOPMENT_TEAM="$APPLE_TEAM_ID"
           CURRENT_PROJECT_VERSION="${{ github.run_number }}"
+
+      # Stops here, before anything is signed or sent, if the watch app is missing from the
+      # archive or disagrees with the phone app on what App Store Connect checks.
+      - name: Check the watch app in the archive
+        run: ci/check-watch-app.sh build/Pin16.xcarchive/Products/Applications/Pin16.app
 
       - name: Write the API key and the export options
         run: |

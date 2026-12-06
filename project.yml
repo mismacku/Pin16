@@ -5,7 +5,17 @@ options:
   bundleIdPrefix: com.mismacku
   deploymentTarget:
     iOS: "17.0"
+    watchOS: "10.0"
   createIntermediateGroups: true
+
+# Settings every target shares. The version and the build number are here, once, because
+# the watch app's must match the phone app's: App Store Connect refuses an upload where
+# they differ. The TestFlight workflow sets CURRENT_PROJECT_VERSION on the command line,
+# which reaches both targets the same way.
+settings:
+  base:
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
 
 packages:
   OBDCore:
@@ -19,6 +29,9 @@ targets:
       - App
     dependencies:
       - package: OBDCore
+      # Builds the watch app with the phone app and copies it into Pin16.app/Watch (the
+      # "Embed Watch Content" phase), which is how a watch app ships: inside its phone app.
+      - target: Pin16Watch
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.mismacku.pin16
@@ -27,8 +40,6 @@ targets:
         # build with it has shipped.
         TARGETED_DEVICE_FAMILY: "1"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        MARKETING_VERSION: "0.1.0"
-        CURRENT_PROJECT_VERSION: "1"
         CODE_SIGN_STYLE: Automatic
         GENERATE_INFOPLIST_FILE: "YES"
         # Merged with the generated keys below. It holds the one key that cannot be set
@@ -49,9 +60,43 @@ targets:
         INFOPLIST_KEY_UIFileSharingEnabled: "YES"
         INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace: "YES"
 
-# A shared scheme, so `xcodebuild -scheme Pin16` works on a machine that has never
-# opened the project (the CI runner).
+  # The watch app: a remote control for a recording on the phone. One target, as Xcode has
+  # made them since Xcode 14, with no separate WatchKit extension. It is not installed on
+  # its own (XcodeGen's watchOS preset sets SKIP_INSTALL), so an archive holds only the
+  # phone app, with this one inside it.
+  Pin16Watch:
+    type: application
+    platform: watchOS
+    sources:
+      - Watch
+    dependencies:
+      - package: OBDCore
+    settings:
+      base:
+        # A watch app's bundle id must start with its phone app's, then a dot.
+        PRODUCT_BUNDLE_IDENTIFIER: com.mismacku.pin16.watchkitapp
+        SWIFT_VERSION: "5.0"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        CODE_SIGN_STYLE: Automatic
+        # No Info.plist file: every key the watch app needs can be set from here.
+        GENERATE_INFOPLIST_FILE: "YES"
+        INFOPLIST_KEY_CFBundleDisplayName: Pin16
+        # Marks this as a single-target watch app. Xcode adds it by itself for a watchOS
+        # app; it is written here too so that the generated Info.plist does not depend on
+        # that.
+        INFOPLIST_KEY_WKApplication: "YES"
+        # The phone app this one belongs to and talks to.
+        INFOPLIST_KEY_WKCompanionAppBundleIdentifier: com.mismacku.pin16
+        # It does nothing without the phone, so it is installed with the phone app.
+        INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp: "NO"
+        # As on the phone app: no encryption of its own.
+        INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: "NO"
+
+# Shared schemes, so `xcodebuild -scheme ...` works on a machine that has never opened
+# the project (the CI runner).
 schemes:
+  # The phone app, with the watch app built and embedded in it as its dependency. This is
+  # the scheme that is archived for TestFlight.
   Pin16:
     build:
       targets:
@@ -60,3 +105,12 @@ schemes:
       config: Debug
     archive:
       config: Release
+
+  # The watch app alone, for a watchOS Simulator: CI builds it this way to take the watch
+  # screenshots. It is not archived; the watch app ships inside the phone app.
+  Pin16Watch:
+    build:
+      targets:
+        Pin16Watch: [running, testing, profiling, analyzing]
+    run:
+      config: Debug

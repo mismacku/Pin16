@@ -45,6 +45,23 @@ jobs:
           sw_vers
           xcodebuild -version
 
+      # The phone app embeds the watch app, so every build of it needs the watchOS SDKs as
+      # well as the iOS ones. Shows what this runner has, so a missing platform is plain
+      # in the log, and installs the watchOS platform if its SDKs are not there.
+      - name: SDKs and Simulators
+        run: |
+          xcodebuild -showsdks
+          echo "Simulator runtimes:"
+          xcrun simctl list runtimes
+          echo "Apple Watch device types:"
+          xcrun simctl list devicetypes | grep -i 'watch' || echo "  (none)"
+          if ! xcodebuild -showsdks | grep -q -- '-sdk watchsimulator' \
+              || ! xcodebuild -showsdks | grep -q -- '-sdk watchos'; then
+            echo "::warning::The watchOS SDKs are not installed on this runner; downloading the watchOS platform."
+            xcodebuild -downloadPlatform watchOS
+            xcodebuild -showsdks
+          fi
+
       - name: Generate the Xcode project
         run: |
           command -v xcodegen >/dev/null || brew install xcodegen
@@ -65,8 +82,8 @@ jobs:
           -derivedDataPath build/sim
           CODE_SIGNING_ALLOWED=NO
 
-      # Proves the app builds against the device SDK and leaves an unsigned .ipa.
-      # It cannot be installed as it is: it has to be signed first.
+      # Proves the app, and the watch app inside it, build against the device SDKs and
+      # leaves an unsigned .ipa. It cannot be installed as it is: it has to be signed first.
       - name: Build for the phone (unsigned)
         run: |
           ci/xcb.sh device build -quiet \
@@ -76,6 +93,7 @@ jobs:
             -destination 'generic/platform=iOS' \
             -derivedDataPath build/device \
             CODE_SIGNING_ALLOWED=NO
+          ci/check-watch-app.sh build/device/Build/Products/Release-iphoneos/Pin16.app
           mkdir -p build/ipa/Payload
           cp -R build/device/Build/Products/Release-iphoneos/Pin16.app build/ipa/Payload/
           (cd build/ipa && zip -qry ../Pin16-unsigned.ipa Payload)
@@ -84,6 +102,36 @@ jobs:
         run: >
           ci/screenshots.sh "${{ steps.sim.outputs.udid }}"
           build/sim/Build/Products/Debug-iphonesimulator/Pin16.app
+          build/screenshots
+
+      # The watch app on its own, in an Apple Watch Simulator. If the runner has no watchOS
+      # Simulator runtime these steps are skipped with a notice; a failure to build the watch
+      # app still fails the job.
+      - name: Pick a watch Simulator
+        id: watchsim
+        run: |
+          udid=$(ci/pick-watch-simulator.sh)
+          if [ -z "$udid" ]; then
+            echo "::notice::No watchOS Simulator runtime on this runner: no watch screenshots this time. 'xcodebuild -downloadPlatform watchOS' installs one."
+          fi
+          echo "udid=$udid" >> "$GITHUB_OUTPUT"
+
+      - name: Build the watch app for the Simulator
+        if: steps.watchsim.outputs.udid != ''
+        run: >
+          ci/xcb.sh watch-simulator build -quiet
+          -project Pin16.xcodeproj
+          -scheme Pin16Watch
+          -configuration Debug
+          -destination "platform=watchOS Simulator,id=${{ steps.watchsim.outputs.udid }}"
+          -derivedDataPath build/sim
+          CODE_SIGNING_ALLOWED=NO
+
+      - name: Watch screenshots
+        if: steps.watchsim.outputs.udid != ''
+        run: >
+          ci/watch-screenshots.sh "${{ steps.watchsim.outputs.udid }}"
+          build/sim/Build/Products/Debug-watchsimulator/Pin16Watch.app
           build/screenshots
 
       - name: Upload screenshots

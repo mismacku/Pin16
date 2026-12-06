@@ -1,0 +1,38 @@
+#!/bin/bash
+# Boots an Apple Watch Simulator, installs the watch app and saves one screenshot per
+# state, using the app's -state launch argument, which shows a fixed screen with no phone.
+#
+# Usage: ci/watch-screenshots.sh <simulator udid> <path to Pin16Watch.app> <output directory>
+set -euo pipefail
+
+udid="$1"
+app="$2"
+out="$3"
+bundle="com.mismacku.pin16.watchkitapp"
+
+mkdir -p "$out"
+
+xcrun simctl boot "$udid" 2>/dev/null || true
+xcrun simctl bootstatus "$udid" -b
+# Not every Simulator takes a status bar override; the shots are fine without it.
+xcrun simctl status_bar "$udid" override --time "9:41" 2>/dev/null || true
+xcrun simctl install "$udid" "$app"
+
+# shot <file name> <seconds to wait> [launch arguments...]
+shot() {
+    local name="$1"
+    local wait="$2"
+    shift 2
+    xcrun simctl terminate "$udid" "$bundle" >/dev/null 2>&1 || true
+    xcrun simctl launch "$udid" "$bundle" "$@"
+    sleep "$wait"
+    xcrun simctl io "$udid" screenshot "$out/$name.png"
+}
+
+# The first launch on a fresh Simulator is slow.
+shot WatchIdle 20 -state idle
+shot WatchRecording 8 -state recording
+shot WatchUnreachable 8 -state unreachable
+shot WatchNotConnected 8 -state notconnected
+
+ls -l "$out"/Watch*.png
