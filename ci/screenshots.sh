@@ -68,6 +68,18 @@ shot LogNewRecording 10 -demo -tab log -recordsheet
 # An alarm: the banner is up for a few seconds after the hard pull's values arrive.
 shot DashAlarm 4 -demo -sampledrive
 
+# The demo adapter playing a drive that moves, so the Dash and a recording show it.
+shot DashDrive 22 -demo -demodrive
+shot LogRecordingDrive 14 -demo -demodrive -tab log -record
+
+# Pulls, the fuel trim map and the fill-up log, each from made-up data.
+shot Pulls 12 -demo -tab drive -screen pulls -samplepulls
+shot PullReport 12 -demo -tab drive -screen pulls -samplepulls -pull report
+shot PullCompare 12 -demo -tab drive -screen pulls -samplepulls -pull compare
+shot TrimMap 12 -demo -tab drive -screen trims -sampletrims
+shot FillUps 10 -demo -tab drive -screen fillups -samplefillups
+shot FillUpNew 10 -demo -tab drive -screen fillups -samplefillups -fillup
+
 # A value's graph, opened from the Data tab once some history has built up.
 shot DataChart 20 -demo -tab data -chart rpm
 

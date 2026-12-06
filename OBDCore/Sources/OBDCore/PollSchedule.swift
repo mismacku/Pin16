@@ -93,6 +93,16 @@ public struct PollSchedule: Sendable {
         return others[(place - 1) % others.count]
     }
 
+    /// The next block on screen that a recording does not read, or nil when it reads
+    /// every block the screen shows. For a recording made at the engine block's pace,
+    /// whose own reads keep the screen moving.
+    public mutating func unloggedPick(logged: Set<Poll>) -> Poll? {
+        let others = polls.filter { watched.contains($0) && !logged.contains($0) }
+        guard !others.isEmpty else { return nil }
+        place += 1
+        return others[(place - 1) % others.count]
+    }
+
     /// The next of the other watched blocks, with one unwatched block after each round.
     private mutating func side(_ others: [Poll], _ rest: [Poll]) -> Poll? {
         let round = others.count + (rest.isEmpty ? 0 : 1)

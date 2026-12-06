@@ -5,6 +5,9 @@ enum DriveScreen: String, Hashable {
     case trip
     case timers
     case power
+    case pulls
+    case trims
+    case fillups
     case gforce
     case inclinometer
     case map
@@ -17,8 +20,14 @@ struct DriveView: View {
     @State private var path: [DriveScreen]
 
     /// `open` pushes one screen at launch, for screenshots.
-    init(open: DriveScreen? = nil) {
+    /// Passed on to the screen opened at launch. Only launch arguments set them.
+    private let pullLaunch: String?
+    private let opensNewFillUp: Bool
+
+    init(open: DriveScreen? = nil, pullLaunch: String? = nil, opensNewFillUp: Bool = false) {
         _path = State(initialValue: open.map { [$0] } ?? [])
+        self.pullLaunch = pullLaunch
+        self.opensNewFillUp = opensNewFillUp
     }
 
     var body: some View {
@@ -32,6 +41,16 @@ struct DriveView: View {
                     Text("Worked out from the engine")
                 } footer: {
                     Text("Estimates from airflow, the air-fuel sensors and speed. They are also on the Data tab and can go on your own pages.")
+                }
+
+                Section {
+                    link(.pulls, "Pulls", "flag.checkered")
+                    link(.trims, "Fuel trims", "square.grid.3x3")
+                    link(.fillups, "Fill-ups", "drop")
+                } header: {
+                    Text("Over time")
+                } footer: {
+                    Text("Full-throttle pulls found in your recordings, where the fuel trims sit across engine speed and load, and what the pump says against what the app worked out.")
                 }
 
                 Section {
@@ -68,6 +87,12 @@ struct DriveView: View {
             TimersView()
         case .power:
             PowerView()
+        case .pulls:
+            PullsView(launch: pullLaunch)
+        case .trims:
+            TrimMapView()
+        case .fillups:
+            FillUpsView(openNew: opensNewFillUp)
         case .gforce:
             GForceView()
         case .inclinometer:

@@ -12,11 +12,14 @@ struct Pin16App: App {
     @StateObject private var drive = DriveComputer()
     @StateObject private var sensors = SensorHub()
     @StateObject private var playback = PlaybackController()
+    @StateObject private var trims = TrimMapStore()
+    @StateObject private var fillUps = FillUpStore()
+    @StateObject private var lockScreen = LockScreenController()
 
     init() {
         // The watch link is opened here, not when a view appears: iOS may launch the app
         // out of sight just to hand it a message from the watch, and no view appears then.
-        let model = AppModel(sampleDrive: LaunchOptions().sampleDrive)
+        let model = AppModel(sampleDrive: LaunchOptions().sampleDrive, demoDrive: LaunchOptions().demoDrive)
         let recordings = RecordingStore()
         let watch = WatchBridge()
         watch.attach(to: model, recordings: recordings)
@@ -38,6 +41,9 @@ struct Pin16App: App {
                 .environmentObject(sensors)
                 .environmentObject(playback)
                 .environmentObject(watch)
+                .environmentObject(trims)
+                .environmentObject(fillUps)
+                .environmentObject(lockScreen)
                 .onAppear {
                     // Each of these follows the model from here on. They are attached
                     // before anything connects, so none misses the start of a drive.
@@ -46,6 +52,9 @@ struct Pin16App: App {
                     drive.attach(to: model, settings: settings)
                     sensors.attach(to: model, settings: settings)
                     playback.attach(to: model)
+                    trims.attach(to: model)
+                    fillUps.attach(to: drive, settings: settings)
+                    lockScreen.attach(to: model, alarms: alarms)
                 }
         }
     }

@@ -54,7 +54,7 @@ struct RootView: View {
                 .withPlaybackBar()
                 .tabItem { Label("Data", systemImage: "square.grid.2x2") }
                 .tag(LaunchOptions.Tab.data)
-            DriveView(open: options.screen)
+            DriveView(open: options.screen, pullLaunch: options.pull, opensNewFillUp: options.newFillUp)
                 .withPlaybackBar()
                 .tabItem { Label("Drive", systemImage: "car") }
                 .tag(LaunchOptions.Tab.drive)

@@ -5,7 +5,7 @@ import SwiftUI
 /// play it back on the gauges.
 ///
 /// A recording is a capture in the format the owner's analysis tools read: a CSV with
-/// one row per pass and a `.meta.json` beside it (see `CaptureWriter`). They are kept
+/// several rows a second and a `.meta.json` beside it (see `CaptureWriter`). They are kept
 /// on the phone by day until shared or deleted, and also show in the Files app.
 struct LogView: View {
     @ObservedObject var store: LogStore
@@ -24,7 +24,7 @@ struct LogView: View {
                 Section {
                     recordControl
                 } footer: {
-                    Text("Recording carries on with the app behind another or the phone locked. Each one is a CSV with one row per pass, with its .meta.json beside it. They are also in Files, under On My iPhone, Pin16.")
+                    Text("Recording carries on with the app behind another or the phone locked. Each one is a CSV with a row each time the engine's values are read, several a second, with its .meta.json beside it. They are also in Files, under On My iPhone, Pin16.")
                 }
 
                 ForEach(recordings.days, id: \.self) { day in

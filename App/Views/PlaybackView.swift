@@ -36,6 +36,22 @@ struct PlaybackView: View {
                             .foregroundStyle(DashColor.danger)
                     }
                 } else {
+                    Section {
+                        NavigationLink {
+                            PullsView(recording: recording)
+                        } label: {
+                            Label("Pulls", systemImage: "flag.checkered")
+                                .frame(minHeight: 44)
+                        }
+                        NavigationLink {
+                            TrimMapView(recording: recording)
+                        } label: {
+                            Label("Fuel trims", systemImage: "square.grid.3x3")
+                                .frame(minHeight: 44)
+                        }
+                    } header: {
+                        Text("In this recording")
+                    }
                     chartSection(loaded)
                     if !loaded.marks.isEmpty {
                         marksSection(loaded)

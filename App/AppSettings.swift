@@ -25,6 +25,9 @@ final class AppSettings: ObservableObject {
     /// Save where the truck went, and how it moved, beside each recording.
     @Published var recordGPS: Bool { didSet { save(recordGPS, "recordGPS") } }
     @Published var recordMotion: Bool { didSet { save(recordMotion, "recordMotion") } }
+    /// Write a recording's rows one to each whole pass over its blocks, about one a
+    /// second, in place of several a second at the engine block's pace.
+    @Published var recordEvenly: Bool { didSet { save(recordEvenly, AppModel.recordEvenlyKey) } }
 
     /// The owner's gauge limits, by field, where they differ from the starting ones in
     /// `GaugeLimits.defaults`. Every change is stored and handed to `GaugeLimits` at once,
@@ -52,6 +55,7 @@ final class AppSettings: ObservableObject {
         autoConnect = defaults.object(forKey: "autoConnect") as? Bool ?? true
         recordGPS = defaults.object(forKey: "recordGPS") as? Bool ?? true
         recordMotion = defaults.object(forKey: "recordMotion") as? Bool ?? true
+        recordEvenly = defaults.object(forKey: AppModel.recordEvenlyKey) as? Bool ?? false
 
         var stored: [String: GaugeLimitSetting] = [:]
         if let data = defaults.data(forKey: Self.limitsKey),

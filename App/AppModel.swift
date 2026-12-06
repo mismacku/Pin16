@@ -90,6 +90,8 @@ final class AppModel: ObservableObject {
     private var watchedFields: Set<String>?
     /// Lay `SampleDrive` over the demo's values. For screenshots.
     private let sampleDrive: Bool
+    /// Have the demo adapter play `DemoDrive` in place of its one captured pass.
+    private let demoDrive: Bool
 
     /// How many reads in a row may go unanswered before the link is given up.
     private static let failedReadLimit = 20
@@ -102,8 +104,9 @@ final class AppModel: ObservableObject {
         "rpm", "load", "throttle", "maf", "speed", "gear_bits", "gear_commanded", "lockup",
     ]
 
-    init(sampleDrive: Bool = false) {
+    init(sampleDrive: Bool = false, demoDrive: Bool = false) {
         self.sampleDrive = sampleDrive
+        self.demoDrive = demoDrive
         do {
             rules = try Rules.bundled().addingStandardFields()
             rulesError = nil
@@ -123,7 +126,9 @@ final class AppModel: ObservableObject {
 
     /// Connects to the adapter, or to the built-in demo adapter (no radio, no truck).
     func connect(demo: Bool) {
-        connect(to: demo ? DemoAdapter.makeTransport() : BLETransport(), demo: demo, replaying: nil)
+        connect(
+            to: demo ? DemoAdapter.makeTransport(driving: demoDrive) : BLETransport(), demo: demo, replaying: nil
+        )
     }
 
     /// Connects to a transport that plays a recording back in place of the truck. The
@@ -325,10 +330,11 @@ final class AppModel: ObservableObject {
             let engine = rules.polls(for: ["rpm"]).first
             var schedule = PollSchedule(polls: rules.polls, engine: engine)
             var meter = RateMeter()
-            // The recording's row being gathered, and whose turn the next read is.
-            var pass: CapturePass?
+            // The recording's rows being gathered, and whose turn the next read is.
+            var pass: CaptureGather?
             var passWriter: CaptureWriter?
             var screensTurn = false
+            var pacedReads = 0
 
             while !Task.isCancelled {
                 guard let watched = self?.watchedPolls() else { return }
@@ -339,20 +345,33 @@ final class AppModel: ObservableObject {
                 if writer !== passWriter {
                     // A recording began or ended: start its first row, or drop a part row.
                     passWriter = writer
-                    pass = writer.map { CapturePass(polls: $0.polls) }
+                    pass = writer.map { CaptureGather(polls: $0.polls, lead: $0.lead, rules: rules) }
                     screensTurn = false
+                    pacedReads = 0
                 }
 
                 // What to read now, and whether it is the recording's next block.
                 var reads: [Poll] = []
                 var isForRow = false
-                if let writer = writer, let wanted = pass?.wanted {
-                    // Recording and screen take turns, so neither sets the other's pace:
-                    // the row is gathered a block at a time, and in between the screen
-                    // gets a read of its own. With the app out of sight every read is
-                    // the recording's.
-                    let pick = screensTurn && !unseen ? schedule.screenPick(logged: Set(writer.polls)) : nil
-                    screensTurn.toggle()
+                if let writer = writer, let gather = pass {
+                    let wanted = gather.wanted
+                    let pick: Poll?
+                    if gather.isPaced {
+                        // At the engine block's pace every read of the recording's goes
+                        // on screen as well, and the engine block is half of them. So
+                        // the screen wants a read of its own only for a block the
+                        // recording leaves out: one read in four, if there is one.
+                        pacedReads += 1
+                        pick = pacedReads % 4 == 0 && !unseen
+                            ? schedule.unloggedPick(logged: Set(writer.polls)) : nil
+                    } else {
+                        // A whole pass to a row. Recording and screen take turns, so
+                        // neither sets the other's pace: the row is gathered a block at
+                        // a time, and in between the screen gets a read of its own.
+                        // With the app out of sight every read is the recording's.
+                        pick = screensTurn && !unseen ? schedule.screenPick(logged: Set(writer.polls)) : nil
+                        screensTurn.toggle()
+                    }
                     if let pick = pick, pick != wanted {
                         reads = [pick]
                     } else {
@@ -411,10 +430,18 @@ final class AppModel: ObservableObject {
 
     // MARK: Recording
 
-    /// Starts recording whole passes over `polls` into a new capture in `directory`, in
-    /// the format the owner's analysis tools read (see `CaptureWriter`). Recording only
-    /// writes down the replies to the same read-only requests. `list` says in words
-    /// what was chosen, for the capture's sidecar.
+    /// Whether a recording writes one row for each whole pass over its blocks, in place
+    /// of a row at each read of the engine block (see `CapturePace`). The owner's
+    /// setting, read when a recording starts.
+    static let recordEvenlyKey = "recordEvenly"
+
+    /// Starts recording `polls` into a new capture in `directory`, in the format the
+    /// owner's analysis tools read (see `CaptureWriter`). Recording only writes down
+    /// the replies to the same read-only requests. `list` says in words what was
+    /// chosen, for the capture's sidecar.
+    ///
+    /// The rows are written at the engine block's pace, several a second, when the
+    /// capture reads that block, unless the owner has asked for a whole pass to a row.
     func startRecording(name: String, list: String, polls: [Poll], in directory: URL) throws {
         guard isConnected, let session = session else {
             throw OBDError.notConnected
@@ -430,6 +457,8 @@ final class AppModel: ObservableObject {
             directory: directory,
             name: CaptureFormat.fileName(name, fallback: fallback),
             polls: polls,
+            lead: UserDefaults.standard.bool(forKey: Self.recordEvenlyKey)
+                ? nil : CaptureGather.lead(for: polls, rules: rules),
             listName: list,
             tx: session.requestHeader,
             rx: session.responder,

@@ -15,6 +15,12 @@ import Foundation
 // sits `<name>.csv.meta.json`, which says how the capture was made and how it ended.
 // It is written before the first row, so a capture that dies still explains itself.
 //
+// A capture whose sidecar has `"pace": "2101"` was made at that block's pace instead: a
+// row is written each time that block is read, several times a second, and every other
+// column holds its block's latest reply, read in turn in between and carried until it is
+// read again (see `CapturePace`). The rows are complete either way, and the file reads
+// the same.
+//
 // Recording only writes down replies to requests the read-only policy already allows.
 
 /// One pass over a capture's blocks.
@@ -157,8 +163,11 @@ public struct CaptureMeta: Codable, Equatable, Sendable {
     public var samples: Int
     /// What stopped it, if not the owner.
     public var error: String?
+    /// The block whose every read wrote a row, when the capture was made at one block's
+    /// pace (see `CapturePace`). Absent when each row is one whole pass.
+    public var pace: String?
 
-    public init(run: CaptureRun, polls: [Poll], started: String) {
+    public init(run: CaptureRun, polls: [Poll], started: String, pace: Poll? = nil) {
         self.format = Self.currentFormat
         self.run = run
         self.polls = polls.map(\.key)
@@ -166,6 +175,7 @@ public struct CaptureMeta: Codable, Equatable, Sendable {
         self.finished = nil
         self.samples = 0
         self.error = nil
+        self.pace = pace?.key
     }
 
     public init(data: Data) throws {
@@ -190,6 +200,8 @@ public final class CaptureWriter {
     public let csvURL: URL
     public let sidecarURL: URL
     public let polls: [Poll]
+    /// The block whose pace the rows are written at, or nil for a whole pass to a row.
+    public let lead: Poll?
     public let started: Date
     public private(set) var samples = 0
     public private(set) var isFinished = false
@@ -204,11 +216,14 @@ public final class CaptureWriter {
     }
 
     /// Creates `<directory>/<name>.csv` and its sidecar. If the name is taken, `-2`, `-3`
-    /// and so on is added: a capture is never written over.
+    /// and so on is added: a capture is never written over. `lead` is the block whose
+    /// pace the rows will be written at (it must be one of `polls`), or nil for a whole
+    /// pass to a row.
     public init(
         directory: URL,
         name: String,
         polls: [Poll],
+        lead: Poll? = nil,
         listName: String,
         tx: UInt32,
         rx: UInt32,
@@ -235,10 +250,13 @@ public final class CaptureWriter {
         self.csvURL = url
         self.sidecarURL = Self.sidecar(of: url)
         self.polls = polls
+        self.lead = lead.flatMap { polls.contains($0) ? $0 : nil }
         self.started = started
         self.timeZone = timeZone
         let run = CaptureRun(polls: polls, listName: listName, tx: tx, rx: rx, out: url.lastPathComponent, madeBy: madeBy)
-        self.meta = CaptureMeta(run: run, polls: polls, started: CaptureFormat.timestamp(started, timeZone: timeZone))
+        self.meta = CaptureMeta(
+            run: run, polls: polls, started: CaptureFormat.timestamp(started, timeZone: timeZone), pace: self.lead
+        )
 
         // The sidecar first: if this place cannot be written, find out before the drive.
         try meta.encoded().write(to: sidecarURL, options: .atomic)
@@ -252,7 +270,7 @@ public final class CaptureWriter {
         csvURL.deletingPathExtension().lastPathComponent
     }
 
-    /// Adds one pass as a row.
+    /// Adds one row.
     public func write(_ row: CaptureRow) throws {
         guard !isFinished else {
             throw OBDError.malformed("the capture has already finished")

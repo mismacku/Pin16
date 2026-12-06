@@ -13,9 +13,18 @@ import Foundation
 ///     -recordsheet   open the Log tab's New recording sheet
 ///     -sampledrive   with -demo: show a hard pull (high revs, boost, hot fluids), so the
 ///                    Dash's caution and danger colours can be seen
+///     -demodrive     with -demo: the demo adapter plays a drive that moves (a cruise, a
+///                    full-throttle pull, a coast), round and round, in place of its
+///                    one captured pass
 ///     -chart rpm     with -tab data: open that value's graph
 ///     -screen trip   with -tab drive: open one of its screens: trip, timers, power,
-///                    gforce, inclinometer, map or settings
+///                    pulls, trims, fillups, gforce, inclinometer, map or settings
+///     -samplepulls   show pulls made from the demo's drive instead of the recordings'
+///     -pull report   with -screen pulls: open the first pull's report, or with
+///                    "compare" the first two pulls side by side
+///     -sampletrims   show a fuel trim map made from the demo's drive
+///     -samplefillups show a few made-up fill-ups instead of the saved ones
+///     -fillup        with -screen fillups: open the sheet for a new fill-up
 ///     -diagnostics monitors   with -tab codes: open readiness, freezeframe or monitors
 ///     -clearsheet    with -tab codes: show the question Clear codes asks
 ///     -playback      with -demo: record the demo for a few seconds, then play that
@@ -41,11 +50,17 @@ struct LaunchOptions {
     let samplePages: Bool
     let edit: Bool
     let sampleDrive: Bool
+    let demoDrive: Bool
     let record: Bool
     let recordSheet: Bool
     let clearSheet: Bool
     let playback: Bool
     let mark: Bool
+    let samplePulls: Bool
+    let sampleTrims: Bool
+    let sampleFillUps: Bool
+    let newFillUp: Bool
+    let pull: String?
     let tab: Tab
     let page: Int
     let chart: String?
@@ -58,11 +73,17 @@ struct LaunchOptions {
         samplePages = arguments.contains("-samplepages")
         edit = arguments.contains("-edit")
         sampleDrive = arguments.contains("-sampledrive")
+        demoDrive = arguments.contains("-demodrive")
         record = arguments.contains("-record")
         recordSheet = arguments.contains("-recordsheet")
         clearSheet = arguments.contains("-clearsheet")
         playback = arguments.contains("-playback")
         mark = arguments.contains("-mark")
+        samplePulls = arguments.contains("-samplepulls")
+        sampleTrims = arguments.contains("-sampletrims")
+        sampleFillUps = arguments.contains("-samplefillups")
+        newFillUp = arguments.contains("-fillup")
+        pull = Self.value(after: "-pull", in: arguments)?.lowercased()
         chart = Self.value(after: "-chart", in: arguments)
         screen = Self.value(after: "-screen", in: arguments).flatMap { DriveScreen(rawValue: $0.lowercased()) }
         diagnostics = Self.value(after: "-diagnostics", in: arguments)

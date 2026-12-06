@@ -111,8 +111,10 @@ public enum DemoAdapter {
     public static let demoVIN = "DEMO0TACOMA000001"
 
     /// A demo adapter that remembers having its codes cleared, for as long as it lives.
-    public static func makeTransport() -> ScriptedTransport {
-        let memory = DemoMemory()
+    /// With `driving`, its live-data blocks follow `DemoDrive` from the moment it is
+    /// made, round and round, in place of the one captured pass.
+    public static func makeTransport(driving: Bool = false) -> ScriptedTransport {
+        let memory = DemoMemory(drive: driving ? (try? Rules.bundled()) : nil)
         return ScriptedTransport(respond: { memory.respond(to: $0) })
     }
 
@@ -262,14 +264,27 @@ public enum DemoAdapter {
     }
 }
 
-/// What one demo adapter remembers between requests: whether its codes were cleared.
+/// What one demo adapter remembers between requests: whether its codes were cleared,
+/// and, if it is playing `DemoDrive`, when that began.
 final class DemoMemory: @unchecked Sendable {
     private let lock = NSLock()
     private var cleared = false
+    /// The rules the drive's values are written into the blocks by, or nil for the one
+    /// captured pass.
+    private let drive: Rules?
+    private let started = Date()
+
+    init(drive: Rules? = nil) {
+        self.drive = drive
+    }
 
     func respond(to command: String) -> String {
         lock.lock()
         defer { lock.unlock() }
+        if let rules = drive, command.count == 4, command.hasPrefix("21"),
+           let block = DemoDrive.blocks(at: Date().timeIntervalSince(started), rules: rules)[command.uppercased()] {
+            return DemoAdapter.frames([0x61] + block)
+        }
         let reply = DemoAdapter.respond(to: command, cleared: cleared)
         if command == "04" {
             cleared = true

@@ -67,10 +67,12 @@ struct SettingsView: View {
                     .frame(minHeight: 44)
                 Toggle("Save motion", isOn: $settings.recordMotion)
                     .frame(minHeight: 44)
+                Toggle("Read every block equally", isOn: $settings.recordEvenly)
+                    .frame(minHeight: 44)
             } header: {
                 Text("Recording")
             } footer: {
-                Text("Saved beside each recording: where the truck went, and how it moved.")
+                Text("Saved beside each recording: where the truck went, and how it moved. A recording saves the engine's values about seven times a second, fuel trims and timing two or three times, and the rest every couple of seconds. Reading every block equally saves them all about once a second instead.")
             }
 
             Section {
