@@ -64,8 +64,10 @@ only the confirmation on the Codes tab can send.
 ## Build
 
 GitHub Actions builds every push on a hosted Apple silicon runner with Xcode 27
-(`.github/workflows/build.yml`). Each run tests the library, builds the app, and saves
-Simulator screenshots and an unsigned `.ipa` as artifacts.
+(`.github/workflows/build.yml`). Each run tests the library, builds the app with its
+Apple Watch app inside it, and saves Simulator screenshots of both (the watch ones are
+skipped with a notice if the runner has no watchOS Simulator) and an unsigned `.ipa` as
+artifacts.
 
 A second workflow, `.github/workflows/testflight.yml`, signs the app and uploads it to
 TestFlight, which is how it gets onto a phone. It runs only when started by hand
@@ -80,7 +82,9 @@ an Apple Developer Program account:
 | `ASC_KEY_P8` | the whole text of that key's `.p8` file |
 
 The app's record must already exist in App Store Connect under the bundle identifier
-`com.mismacku.pin16`.
+`com.mismacku.pin16`. The watch app's bundle identifier is
+`com.mismacku.pin16.watchkitapp`; the TestFlight workflow registers it the first time it
+signs a build.
 
 To work on it locally:
 
@@ -88,6 +92,8 @@ To work on it locally:
 cd OBDCore && swift test    # the library's tests: macOS or Linux, no Xcode needed
 xcodegen generate           # on a Mac with Xcode 27: writes Pin16.xcodeproj
 ```
+
+Building it needs the watchOS platform in Xcode (`xcodebuild -downloadPlatform watchOS`).
 
 The second command needs [XcodeGen](https://github.com/yonaskolb/XcodeGen).
 
