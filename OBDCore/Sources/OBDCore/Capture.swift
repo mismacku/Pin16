@@ -166,6 +166,9 @@ public struct CaptureMeta: Codable, Equatable, Sendable {
     /// The block whose every read wrote a row, when the capture was made at one block's
     /// pace (see `CapturePace`). Absent when each row is one whole pass.
     public var pace: String?
+    /// Where the recording's time went, half a minute at a time (see `CaptureTiming`).
+    /// Absent from captures made before this was kept.
+    public var timing: [CaptureTiming]?
 
     public init(run: CaptureRun, polls: [Poll], started: String, pace: Poll? = nil) {
         self.format = Self.currentFormat
@@ -205,6 +208,8 @@ public final class CaptureWriter {
     public let started: Date
     public private(set) var samples = 0
     public private(set) var isFinished = false
+    /// Where the time has gone so far, to be written to the sidecar when it is finished.
+    public var timing: [CaptureTiming] = []
 
     private var meta: CaptureMeta
     private let handle: FileHandle
@@ -289,6 +294,7 @@ public final class CaptureWriter {
         meta.finished = CaptureFormat.timestamp(finished, timeZone: timeZone)
         meta.samples = samples
         meta.error = error
+        meta.timing = timing.isEmpty ? nil : timing
         let seconds = finished.timeIntervalSince(started)
         meta.run.rate = seconds > 0 ? (Double(samples) / seconds * 100).rounded() / 100 : 0
         try meta.encoded().write(to: sidecarURL, options: .atomic)

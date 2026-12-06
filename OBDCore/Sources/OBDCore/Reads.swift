@@ -6,6 +6,9 @@ public struct BlockReadResult: Sendable {
     public var blocks: [String: [UInt8]] = [:]
     /// Why a block is missing, by block key.
     public var errors: [String: String] = [:]
+    /// How long the reads took inside the session, from the first request going out to
+    /// the last reply being read: the adapter's and the truck's time, not the app's.
+    public var seconds: TimeInterval = 0
 
     public init() {}
 }
@@ -18,6 +21,7 @@ extension ELM327Session {
     /// pass goes on.
     public func readBlocks(_ polls: [Poll]) async -> BlockReadResult {
         var result = BlockReadResult()
+        let began = Date()
         for poll in polls {
             do {
                 result.blocks[poll.key] = try await request(poll.request)
@@ -25,6 +29,7 @@ extension ELM327Session {
                 result.errors[poll.key] = error.localizedDescription
             }
         }
+        result.seconds = Date().timeIntervalSince(began)
         return result
     }
 

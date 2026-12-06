@@ -335,6 +335,8 @@ final class AppModel: ObservableObject {
             var passWriter: CaptureWriter?
             var screensTurn = false
             var pacedReads = 0
+            // Where the recording's time goes, for its sidecar (see `CaptureTiming`).
+            var timing = CaptureTimingLog()
 
             while !Task.isCancelled {
                 guard let watched = self?.watchedPolls() else { return }
@@ -348,6 +350,7 @@ final class AppModel: ObservableObject {
                     pass = writer.map { CaptureGather(polls: $0.polls, lead: $0.lead, rules: rules) }
                     screensTurn = false
                     pacedReads = 0
+                    timing = CaptureTimingLog()
                 }
 
                 // What to read now, and whether it is the recording's next block.
@@ -406,6 +409,7 @@ final class AppModel: ObservableObject {
                         self.record(row, to: writer)
                     }
 
+                    var paused = 0.0
                     if answered {
                         if engine == nil || poll == engine {
                             meter.mark()
@@ -416,12 +420,24 @@ final class AppModel: ObservableObject {
                         }
                         let elapsed = Date().timeIntervalSince(asked)
                         if elapsed < Self.minimumReadSeconds {
-                            let pause = Self.minimumReadSeconds - elapsed
-                            try? await Task.sleep(nanoseconds: UInt64(pause * 1_000_000_000))
+                            paused = Self.minimumReadSeconds - elapsed
+                            try? await Task.sleep(nanoseconds: UInt64(paused * 1_000_000_000))
                         }
                     } else if self.failedReads > 1 {
                         // Nothing is answering: do not hammer the link.
+                        paused = 0.25
                         try? await Task.sleep(nanoseconds: 250_000_000)
+                    }
+
+                    if let writer = writer, self.capture === writer {
+                        timing.note(
+                            asked: asked.timeIntervalSince(writer.started),
+                            until: Date().timeIntervalSince(writer.started),
+                            adapter: result.seconds,
+                            paused: paused,
+                            inFront: !unseen
+                        )
+                        writer.timing = timing.stretches
                     }
                 }
             }
