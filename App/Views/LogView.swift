@@ -109,11 +109,18 @@ struct LogView: View {
                     }
                 }
                 Spacer(minLength: 0)
+                MarkButton(size: .row)
                 Button("Stop") {
                     model.stopRecording()
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(Color.red)
+            }
+            if let problem = model.recordingProblem {
+                // A mark that could not be saved says so here while the recording goes on.
+                Label(problem, systemImage: "exclamationmark.triangle.fill")
+                    .font(.footnote)
+                    .foregroundStyle(DashColor.danger)
             }
         } else {
             Button {
@@ -143,16 +150,22 @@ struct LogView: View {
     }
 }
 
-/// One recording in the list: its name, when and how long, and a way to send it on.
+/// One recording in the list: its name and marks, when and how long, and a way to send it
+/// on.
 private struct RecordingRow: View {
     let recording: Recording
 
     var body: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(recording.name)
-                    .font(.body.weight(.medium))
-                    .lineLimit(1)
+                HStack(spacing: 8) {
+                    Text(recording.name)
+                        .font(.body.weight(.medium))
+                        .lineLimit(1)
+                    if recording.markCount > 0 {
+                        MarkCountTag(count: recording.markCount)
+                    }
+                }
                 Text(summary)
                     .font(.footnote)
                     .foregroundStyle(Color.secondary)
@@ -194,6 +207,20 @@ private struct RecordingRow: View {
 
     private var size: String {
         ByteCountFormatter.string(fromByteCount: Int64(recording.bytes), countStyle: .file)
+    }
+}
+
+/// A recording's marks in its row: a flag and how many, counted when the list was read.
+private struct MarkCountTag: View {
+    let count: Int
+
+    var body: some View {
+        Label(String(count), systemImage: "flag.fill")
+            .font(.caption.weight(.semibold))
+            .monospacedDigit()
+            .foregroundStyle(DashColor.mark)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(MarkDisplay.count(count))
     }
 }
 

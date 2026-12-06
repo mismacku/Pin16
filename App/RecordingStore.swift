@@ -14,6 +14,9 @@ struct Recording: Identifiable, Hashable {
     /// Nil if the sidecar is missing or cannot be read.
     let meta: CaptureMeta?
     let bytes: Int
+    /// How many marks the file beside it holds, counted when the list was read, so the
+    /// list need not open a file to show it.
+    let markCount: Int
 
     var id: String { day + "/" + name }
 
@@ -30,6 +33,12 @@ struct Recording: Identifiable, Hashable {
     /// The GPS track recorded beside it, `<name>.gps.csv`, if there is one.
     var track: URL? {
         files.first { $0.lastPathComponent == name + ".gps.csv" }
+    }
+
+    /// The marks made while it was recorded, `<name>.marks.csv`, if there are any.
+    var marks: URL? {
+        let fileName = MarkLogFormat.url(beside: csv).lastPathComponent
+        return files.first { $0.lastPathComponent == fileName }
     }
 
     /// Reads the CSV and its sidecar, for playing back and drawing.
@@ -114,6 +123,7 @@ final class RecordingStore: ObservableObject {
                     name: name,
                     meta: meta,
                     bytes: bytes,
+                    markCount: MarkDisplay.count(beside: csv),
                     files: [csv] + others
                 ))
             }

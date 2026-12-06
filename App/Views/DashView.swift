@@ -7,6 +7,8 @@ import UIKit
 /// Upright it stacks them: engine speed, gear and lock-up, load, throttle, boost.
 /// Turned sideways on a phone (a dash mount) it lays the same values out in three columns
 /// and hides the tab bar. Everything else the app decodes is on the Data tab.
+///
+/// While a recording is under way both layouts add a large Mark button (`MarkButton`).
 struct DashView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.verticalSizeClass) private var verticalSizeClass
@@ -60,6 +62,16 @@ struct DashView: View {
             .padding(.top, 8)
             .padding(.bottom, 24)
         }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            // Pinned below the gauges, at the thumb's end of the screen and far from
+            // Disconnect: the gauges keep their places and scroll clear of it.
+            if model.recording != nil {
+                MarkButton(size: .dash)
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 8)
+                    .background(Color(uiColor: .systemBackground))
+            }
+        }
     }
 
     private var sideways: some View {
@@ -74,8 +86,16 @@ struct DashView: View {
                 TachBlock(rpm: model.values["rpm"], text: shown("rpm").value, numberSize: 96, barHeight: 20)
                     .frame(maxWidth: .infinity)
 
-                levels(spacing: 16, legend: false)
-                    .frame(width: 210)
+                // While recording, Mark sits under the levels in their column: the gear
+                // and engine speed stay where they are, and the levels rise a little.
+                VStack(spacing: 12) {
+                    levels(spacing: 16, legend: false)
+                        .frame(maxHeight: .infinity)
+                    if model.recording != nil {
+                        MarkButton(size: .dash)
+                    }
+                }
+                .frame(width: 210)
             }
             .frame(maxHeight: .infinity)
 

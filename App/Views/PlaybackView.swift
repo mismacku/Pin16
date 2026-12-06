@@ -4,8 +4,9 @@ import MapKit
 import OBDCore
 import SwiftUI
 
-/// One recording: what it holds, its values drawn across the whole drive, its route if
-/// a GPS track was kept beside it, and a way to play it back on the gauges.
+/// One recording: what it holds, its values drawn across the whole drive, the moments
+/// marked while it was recorded, its route if a GPS track was kept beside it, and a way
+/// to play it back on the gauges.
 ///
 /// Pushed from the Log tab's list, so it has no navigation stack of its own.
 struct PlaybackView: View {
@@ -36,6 +37,9 @@ struct PlaybackView: View {
                     }
                 } else {
                     chartSection(loaded)
+                    if !loaded.marks.isEmpty {
+                        marksSection(loaded)
+                    }
                     if !loaded.track.isEmpty {
                         Section {
                             RouteMap(track: loaded.track, position: isThisPlaying ? playback.position : nil)
@@ -100,6 +104,9 @@ struct PlaybackView: View {
                 LabeledContent("Rows", value: "\(reading.rows.count)")
                 LabeledContent("Recorded", value: Self.contents(of: reading))
             }
+            if markCount > 0 {
+                LabeledContent("Marks", value: "\(markCount)")
+            }
         }
     }
 
@@ -135,6 +142,7 @@ struct PlaybackView: View {
                 SeriesChart(
                     line: line,
                     duration: loaded.reading?.duration ?? 0,
+                    marks: loaded.marks,
                     position: isThisPlaying ? playback.position : nil,
                     seek: { (seconds: TimeInterval) in
                         playback.seek(to: seconds)
@@ -149,6 +157,29 @@ struct PlaybackView: View {
             }
         } footer: {
             Text(isThisPlaying ? "Tap a chart to jump there." : "Shown in the gauges' units.")
+        }
+    }
+
+    private func marksSection(_ loaded: Loaded) -> some View {
+        Section {
+            ForEach(loaded.marks) { (shown: ShownMark) in
+                if isThisPlaying {
+                    Button {
+                        playback.seek(to: MarkDisplay.jumpTarget(for: shown.mark, duration: playback.duration))
+                    } label: {
+                        MarkRow(shown: shown)
+                    }
+                    .accessibilityHint("Plays from just before it")
+                } else {
+                    MarkRow(shown: shown)
+                }
+            }
+        } header: {
+            Text("Marks")
+        } footer: {
+            Text(isThisPlaying
+                ? "Tap a mark to play from two seconds before it. On the charts, marks are the dashed purple lines."
+                : "Marks can be jumped to while this recording plays. On the charts, they are the dashed purple lines.")
         }
     }
 
@@ -176,6 +207,11 @@ struct PlaybackView: View {
     }
 
     // MARK: Playing
+
+    /// The marks read from the file, or the list's count until it has been read.
+    private var markCount: Int {
+        loaded?.marks.count ?? recording.markCount
+    }
 
     private var isThisPlaying: Bool {
         playback.recording?.id == recording.id
@@ -278,10 +314,17 @@ private struct ChartLine: Identifiable, Sendable {
     }
 }
 
+/// A mark as the screen lists and draws it, numbered from 1 in time order.
+private struct ShownMark: Identifiable, Sendable {
+    let id: Int
+    let mark: DriveMark
+}
+
 /// What the screen draws from a recording, read off the main thread.
 private struct Loaded: Sendable {
     var reading: CaptureReading?
     var lines: [ChartLine] = []
+    var marks: [ShownMark] = []
     var track: [RoutePoint] = []
     var failure: String?
 
@@ -289,6 +332,7 @@ private struct Loaded: Sendable {
         let csv = recording.csv
         let sidecar = recording.sidecar
         let trackFile = recording.track
+        let marksFile = recording.marks
         let task = Task.detached(priority: .userInitiated) { () -> Loaded in
             var loaded = Loaded()
             do {
@@ -297,6 +341,11 @@ private struct Loaded: Sendable {
                 loaded.lines = reading.series(rules: rules).map { (series: FieldSeries) in ChartLine(series: series) }
             } catch {
                 loaded.failure = error.localizedDescription
+            }
+            if let marksFile = marksFile, let marks = try? MarkReader.load(marksFile) {
+                for (index, mark) in marks.enumerated() {
+                    loaded.marks.append(ShownMark(id: index + 1, mark: mark))
+                }
             }
             if let trackFile = trackFile, let points = try? TrackReader.load(trackFile) {
                 loaded.track = points.map { (point: RecordedFix) in
@@ -320,10 +369,38 @@ private struct RoutePoint: Sendable {
     }
 }
 
-/// One field drawn across the whole recording, with a line where playback is.
+/// One mark in the Marks section: its number, its time into the recording, and where the
+/// tap was made.
+private struct MarkRow: View {
+    let shown: ShownMark
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "flag.fill")
+                .foregroundStyle(DashColor.mark)
+                .accessibilityHidden(true)
+            Text("Mark \(shown.id)")
+                .foregroundStyle(Color.primary)
+            Spacer(minLength: 0)
+            Text(RecordingMark.clock(shown.mark.elapsed))
+                .monospacedDigit()
+                .foregroundStyle(Color.primary)
+            Text(MarkDisplay.source(shown.mark.source))
+                .font(.footnote)
+                .foregroundStyle(Color.secondary)
+                .frame(width: 48, alignment: .trailing)
+        }
+        .frame(minHeight: 44)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// One field drawn across the whole recording, with a dashed line at each mark and a
+/// solid one where playback is.
 private struct SeriesChart: View {
     let line: ChartLine
     let duration: TimeInterval
+    let marks: [ShownMark]
     /// Seconds in, while this recording is playing.
     let position: TimeInterval?
     let seek: (TimeInterval) -> Void
@@ -351,6 +428,11 @@ private struct SeriesChart: View {
                     x: .value("Time", point.seconds),
                     y: .value("Value", point.value)
                 )
+            }
+            ForEach(marks) { (shown: ShownMark) in
+                RuleMark(x: .value("Mark", shown.mark.elapsed))
+                    .foregroundStyle(DashColor.mark)
+                    .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [5, 3]))
             }
             if let position = position {
                 RuleMark(x: .value("Playing", position))
