@@ -57,3 +57,7 @@ shot WatchUnreachable 8 -state unreachable
 shot WatchNotConnected 8 -state notconnected
 
 ls -l "$out"/Watch*.png
+
+# The Simulator is not needed again, and a running one keeps the machine busy while the
+# screenshots are uploaded.
+xcrun simctl shutdown "$udid" >/dev/null 2>&1 || true

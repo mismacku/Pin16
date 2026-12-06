@@ -175,7 +175,13 @@ jobs:
           tar -C build/sim/Build/Products -cf build/apps/simulator-apps.tar $apps
           ls -lh build/apps
 
+      # An upload can fail because the runner cannot reach GitHub for a moment. Build 25
+      # failed that way ("Failed to CreateArtifact: ... ENOTFOUND") after every build and
+      # every screenshot had passed. So an upload the rest of the run depends on gets a
+      # second try after a pause, here and in the jobs below.
       - name: Upload the Simulator apps
+        id: apps
+        continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
           name: simulator-apps
@@ -183,7 +189,24 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+      - name: Wait before trying the upload again
+        if: steps.apps.outcome == 'failure'
+        run: sleep 45
+
+      - name: Upload the Simulator apps, second try
+        if: steps.apps.outcome == 'failure'
+        uses: actions/upload-artifact@v7
+        with:
+          name: simulator-apps
+          path: build/apps/simulator-apps.tar
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+
+      # These two are for reading afterwards. Losing one to the network does not make
+      # the build a failure.
       - name: Upload the unsigned app
+        continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
           name: Pin16-unsigned
@@ -194,6 +217,7 @@ jobs:
       # next run back.
       - name: Upload build logs
         if: ${{ !cancelled() }}
+        continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
           name: build-logs
@@ -228,8 +252,7 @@ jobs:
 
       - name: Fetch the Simulator apps
         run: |
-          command -v gh >/dev/null || brew install gh
-          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name simulator-apps --dir build/apps
+          ci/fetch-artifacts.sh build/apps --name simulator-apps
           mkdir -p build/products
           tar -C build/products -xf build/apps/simulator-apps.tar
 
@@ -247,13 +270,29 @@ jobs:
       # After a failure too, since the screens saved before it show what went wrong. Not
       # after a cancel.
       - name: Upload this part
+        id: part
         if: ${{ !cancelled() }}
+        continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
           name: screenshots-part-${{ matrix.part }}
           path: build/screenshots
           if-no-files-found: ignore
           retention-days: 1
+
+      - name: Wait before trying the upload again
+        if: ${{ !cancelled() && steps.part.outcome == 'failure' }}
+        run: sleep 45
+
+      - name: Upload this part, second try
+        if: ${{ !cancelled() && steps.part.outcome == 'failure' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: screenshots-part-${{ matrix.part }}
+          path: build/screenshots
+          if-no-files-found: ignore
+          retention-days: 1
+          overwrite: true
 
   watch-screenshots:
     name: Screenshots (watch)
@@ -268,8 +307,7 @@ jobs:
 
       - name: Fetch the Simulator apps
         run: |
-          command -v gh >/dev/null || brew install gh
-          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name simulator-apps --dir build/apps
+          ci/fetch-artifacts.sh build/apps --name simulator-apps
           mkdir -p build/products
           tar -C build/products -xf build/apps/simulator-apps.tar
 
@@ -290,13 +328,29 @@ jobs:
           build/screenshots
 
       - name: Upload this part
+        id: part
         if: ${{ !cancelled() }}
+        continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
           name: screenshots-part-watch
           path: build/screenshots
           if-no-files-found: ignore
           retention-days: 1
+
+      - name: Wait before trying the upload again
+        if: ${{ !cancelled() && steps.part.outcome == 'failure' }}
+        run: sleep 45
+
+      - name: Upload this part, second try
+        if: ${{ !cancelled() && steps.part.outcome == 'failure' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: screenshots-part-watch
+          path: build/screenshots
+          if-no-files-found: ignore
+          retention-days: 1
+          overwrite: true
 
   # One artifact, "screenshots", with every screen in it, as there was before the
   # screenshots were taken in parts. This is also the job that says the app at this
@@ -311,22 +365,42 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
+      # For ci/fetch-artifacts.sh.
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # If the parts cannot be fetched this fails, so a commit is never counted as
+      # photographed when its screenshots are not there to look at.
       - name: Fetch every part
         run: |
-          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --pattern 'screenshots-part-*' --dir parts || true
+          ci/fetch-artifacts.sh parts --pattern 'screenshots-part-*'
           mkdir -p screenshots
-          if [ -d parts ]; then
-            find parts -name '*.png' -exec mv {} screenshots/ \;
-          fi
+          find parts -name '*.png' -exec mv {} screenshots/ \;
           echo "Screenshots: $(ls screenshots | wc -l)"
           ls screenshots
 
       - name: Upload screenshots
+        id: all
+        continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
           name: screenshots
           path: screenshots
           if-no-files-found: ignore
+
+      - name: Wait before trying the upload again
+        if: steps.all.outcome == 'failure'
+        run: sleep 45
+
+      - name: Upload screenshots, second try
+        if: steps.all.outcome == 'failure'
+        uses: actions/upload-artifact@v7
+        with:
+          name: screenshots
+          path: screenshots
+          if-no-files-found: ignore
+          overwrite: true
 
       - name: Every part finished
         env:
