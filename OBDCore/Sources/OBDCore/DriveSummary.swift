@@ -435,7 +435,7 @@ extension DriveSummary {
             Trim(bank: 2, kind: .short, percent: -0.4, seconds: 1790),
         ]
         summary.trimsOutOfRange = [
-            Trim(bank: 2, kind: .long, percent: 11.7, seconds: 42, rpm: "1,500 to 2,000 rpm", load: "20 to 30%"),
+            Trim(bank: 2, kind: .long, percent: 11.7, seconds: 42, rpm: TrimMap.rpmText(column: 3), load: TrimMap.loadText(row: 2)),
         ]
         var pull = Pull(start: 738.2, seconds: 5.9)
         pull.mphStart = 31
