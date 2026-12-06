@@ -9,9 +9,9 @@ options:
   createIntermediateGroups: true
 
 # Settings every target shares. The version and the build number are here, once, because
-# the watch app's must match the phone app's: App Store Connect refuses an upload where
-# they differ. The TestFlight workflow sets CURRENT_PROJECT_VERSION on the command line,
-# which reaches both targets the same way.
+# the watch app's and the widget extension's must match the phone app's: App Store Connect
+# refuses an upload where they differ. The TestFlight workflow sets CURRENT_PROJECT_VERSION
+# on the command line, which reaches every target the same way. No target sets either.
 settings:
   base:
     MARKETING_VERSION: "0.1.0"
@@ -27,8 +27,14 @@ targets:
     platform: iOS
     sources:
       - App
+      # The Live Activity's attributes and its Mark intent, compiled into the widget
+      # extension too.
+      - Shared
     dependencies:
       - package: OBDCore
+      # Builds the widget extension with the app and copies it into Pin16.app/PlugIns,
+      # which is how an app extension ships.
+      - target: Pin16Widgets
       # Builds the watch app with the phone app and copies it into Pin16.app/Watch (the
       # "Embed Watch Content" phase), which is how a watch app ships: inside its phone app.
       - target: Pin16Watch
@@ -42,9 +48,9 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         CODE_SIGN_STYLE: Automatic
         GENERATE_INFOPLIST_FILE: "YES"
-        # Merged with the generated keys below. It holds the one key that cannot be set
-        # from here: the background mode that keeps a recording going when the app is
-        # behind another one or the phone is locked.
+        # Merged with the generated keys below. It holds the keys that are not set from
+        # here: the background mode that keeps a recording going when the app is behind
+        # another one or the phone is locked, and the one that allows Live Activities.
         INFOPLIST_FILE: Config/Info.plist
         INFOPLIST_KEY_CFBundleDisplayName: Pin16
         INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription: Connects to the OBD-II adapter in the truck to read live engine data.
@@ -59,6 +65,31 @@ targets:
         # in the Files app (On My iPhone, Pin16), so recordings can be copied off.
         INFOPLIST_KEY_UIFileSharingEnabled: "YES"
         INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace: "YES"
+
+  # The widget extension: the Live Activity on the Lock Screen and in the Dynamic Island
+  # while a recording is under way. It has no Home Screen widgets. It is embedded in the
+  # phone app (see its dependencies) and not installed on its own.
+  Pin16Widgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - Widgets
+      - Shared
+    dependencies:
+      - package: OBDCore
+    settings:
+      base:
+        # An extension's bundle id must start with its app's, then a dot.
+        PRODUCT_BUNDLE_IDENTIFIER: com.mismacku.pin16.widgets
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1"
+        CODE_SIGN_STYLE: Automatic
+        SKIP_INSTALL: "YES"
+        GENERATE_INFOPLIST_FILE: "YES"
+        # Merged with the generated keys, as the app's is: it holds the NSExtension
+        # dictionary that makes this a WidgetKit extension, which cannot be set from here.
+        INFOPLIST_FILE: Config/Widgets-Info.plist
+        INFOPLIST_KEY_CFBundleDisplayName: Pin16
 
   # The watch app: a remote control for a recording on the phone. One target, as Xcode has
   # made them since Xcode 14, with no separate WatchKit extension. It is not installed on

@@ -8,7 +8,9 @@
 # The watch app is built by the same archive, inside the phone app, and signed by the same
 # export. With automatic signing and -allowProvisioningUpdates, the export registers the
 # watch app's bundle id (com.mismacku.pin16.watchkitapp) and makes its App Store profile
-# the first time, as it does for the phone app.
+# the first time, as it does for the phone app. The widget extension (the Live Activity,
+# com.mismacku.pin16.widgets) is built, embedded and signed the same way, and its bundle id
+# and profile are made by the same export. Nothing here lists bundle ids or profiles.
 #
 # Needs the repository secrets APPLE_TEAM_ID, ASC_KEY_ID, ASC_ISSUER_ID and ASC_KEY_P8
 # (see the README), and the app's record in App Store Connect.
@@ -76,6 +78,10 @@ jobs:
       # archive or disagrees with the phone app on what App Store Connect checks.
       - name: Check the watch app in the archive
         run: ci/check-watch-app.sh build/Pin16.xcarchive/Products/Applications/Pin16.app
+
+      # The same for the widget extension.
+      - name: Check the widget extension in the archive
+        run: ci/check-widgets.sh build/Pin16.xcarchive/Products/Applications/Pin16.app
 
       - name: Write the API key and the export options
         run: |

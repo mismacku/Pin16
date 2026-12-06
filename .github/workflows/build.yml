@@ -82,8 +82,9 @@ jobs:
           -derivedDataPath build/sim
           CODE_SIGNING_ALLOWED=NO
 
-      # Proves the app, and the watch app inside it, build against the device SDKs and
-      # leaves an unsigned .ipa. It cannot be installed as it is: it has to be signed first.
+      # Proves the app, and the watch app and the widget extension inside it, build against
+      # the device SDKs and leaves an unsigned .ipa. It cannot be installed as it is: it
+      # has to be signed first.
       - name: Build for the phone (unsigned)
         run: |
           ci/xcb.sh device build -quiet \
@@ -94,6 +95,7 @@ jobs:
             -derivedDataPath build/device \
             CODE_SIGNING_ALLOWED=NO
           ci/check-watch-app.sh build/device/Build/Products/Release-iphoneos/Pin16.app
+          ci/check-widgets.sh build/device/Build/Products/Release-iphoneos/Pin16.app
           mkdir -p build/ipa/Payload
           cp -R build/device/Build/Products/Release-iphoneos/Pin16.app build/ipa/Payload/
           (cd build/ipa && zip -qry ../Pin16-unsigned.ipa Payload)
