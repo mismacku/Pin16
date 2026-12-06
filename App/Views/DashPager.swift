@@ -61,7 +61,7 @@ struct DashPager: View {
         }
         .tabViewStyle(.page(indexDisplayMode: isSideways ? .never : .always))
         .indexViewStyle(.page(backgroundDisplayMode: .always))
-        .background(Color(uiColor: .systemBackground).ignoresSafeArea())
+        .background(Look.background.ignoresSafeArea())
         .toolbar(isSideways ? .hidden : .visible, for: .tabBar)
     }
 }

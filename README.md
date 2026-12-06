@@ -15,15 +15,18 @@ only the confirmation on the Codes tab can send.
 ## What it does
 
 * **Dash**: the values watched while driving, large enough to read at a glance: engine
-  speed, gear, lock-up, load, throttle and boost, with temperatures along the bottom.
-  Boost is an estimate worked out from airflow, since the engine has no manifold
-  pressure sensor. Turn the phone sideways for a dash-mount layout.
+  speed on an arc, then speed, gear and lock-up, boost, load and throttle, and the three
+  temperatures, each with a bar showing how near it is to its limits. Boost is an
+  estimate worked out from airflow, since the engine has no manifold pressure sensor.
+  Turn the phone sideways for a dash-mount layout.
 * **Your own pages**: swipe sideways from the Dash. Each page holds the gauges you pick,
   small or wide, as a number or as a graph of the last minute; tap Edit, then press and
   drag to arrange them.
-* **Data**: every value the app decodes, in imperial units. Most come from Toyota's
-  `21 xx` data blocks on the engine computer. Tap a value for its graph over the last
-  ten minutes, with its lowest and highest since you reset them.
+* **Data**: every value the app decodes, in imperial units, grouped (engine, fuel,
+  transmission, temperatures, phone) with a filter along the top and a line of each
+  value's last minute beside it. Most come from Toyota's `21 xx` data blocks on the
+  engine computer. Tap a value for its graph over the last ten minutes, with its lowest
+  and highest since you reset them.
 * **Drive**: what the app works out from the engine's values, all of it estimated: fuel
   flow and economy with a trip computer, engine and wheel power, and 0 to 60 mph,
   eighth-mile and quarter-mile times. From the phone itself: a G-force circle, pitch and

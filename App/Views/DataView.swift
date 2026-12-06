@@ -2,9 +2,10 @@ import OBDCore
 import SwiftUI
 import UIKit
 
-/// Every value the app decodes: the link at the top, then one tile per field. The Dash
-/// tab shows the few watched while driving; this is the rest. Tapping a tile shows that
-/// value's graph.
+/// Every value the app decodes: the link at the top, then the values by group (engine,
+/// fuel, transmission, temperatures and so on), each with a line of its last minute. The
+/// Dash tab shows the few watched while driving; this is the rest. A filter narrows the
+/// list to one group, and tapping a value shows its graph.
 struct DataView: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var history: HistoryStore
@@ -12,6 +13,8 @@ struct DataView: View {
     /// The value whose graph is showing.
     @State private var charted: Field?
     @State private var openedAtLaunch = false
+    /// The one group shown, or nil for all of them.
+    @State private var filter: DataGroup?
 
     /// A value, by name, whose graph opens the first time the tab appears. For
     /// screenshots (see `LaunchOptions`).
@@ -21,12 +24,15 @@ struct DataView: View {
         self.launchChart = launchChart
     }
 
-    private let columns = [GridItem(.adaptive(minimum: 150), spacing: 12)]
+    private static let trendSeconds: TimeInterval = 60
+    private static let trendPoints = 30
 
     var body: some View {
-        NavigationStack {
+        let groups = Presentation.grouped(model.fields)
+        let now = Date()
+        return NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
+                LazyVStack(alignment: .leading, spacing: 16) {
                     LinkCard()
 
                     if let problem = model.rulesError {
@@ -35,24 +41,20 @@ struct DataView: View {
                             .foregroundStyle(Color.red)
                     }
 
-                    LazyVGrid(columns: columns, spacing: 12) {
-                        ForEach(Presentation.ordered(model.fields)) { field in
-                            Button {
-                                charted = field
-                            } label: {
-                                GaugeTile(field: field, value: model.values[field.name])
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityHint("Shows a graph")
-                        }
+                    GroupFilter(groups: groups.map { $0.group }, selection: $filter)
+
+                    ForEach(groups.filter { filter == nil || $0.group == filter }) { (entry: GroupedFields) in
+                        section(entry.group, entry.fields, now: now)
                     }
 
                     if model.isConnected && !model.blockErrors.isEmpty {
                         BlockErrorList(errors: model.blockErrors)
                     }
                 }
-                .padding()
+                .padding(.horizontal, 20)
+                .padding(.vertical, 12)
             }
+            .background(Look.background.ignoresSafeArea())
             .navigationTitle("Data")
             .onAppear {
                 guard !openedAtLaunch else { return }
@@ -66,6 +68,127 @@ struct DataView: View {
                     .environmentObject(history)
             }
         }
+    }
+
+    /// One group: its heading over a card of rows.
+    private func section(_ group: DataGroup, _ fields: [Field], now: Date) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(group.title.uppercased())
+                .font(.system(size: 12, weight: .semibold))
+                .kerning(0.7)
+                .foregroundStyle(Look.dim)
+                .padding(.horizontal, 4)
+                .accessibilityAddTraits(.isHeader)
+
+            VStack(spacing: 0) {
+                ForEach(fields) { field in
+                    Button {
+                        charted = field
+                    } label: {
+                        DataRow(field: field, value: model.values[field.name], trend: trend(of: field, now: now))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Shows a graph")
+
+                    if field.id != fields.last?.id {
+                        Divider()
+                            .padding(.leading, 14)
+                    }
+                }
+            }
+            .background(Look.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        }
+    }
+
+    /// The value's last minute, scaled to fill the little space it is drawn in.
+    private func trend(of field: Field, now: Date) -> [ValueHistory.PlotPoint] {
+        // Read `revision` so the lines are redrawn when the history has something new.
+        _ = history.revision
+        let samples = history.series(for: field.name, seconds: Self.trendSeconds, points: Self.trendPoints)
+        return ValueHistory.plot(samples, seconds: Self.trendSeconds, now: now)
+    }
+}
+
+/// The filter above the list: All, then one chip for each group there is.
+private struct GroupFilter: View {
+    let groups: [DataGroup]
+    @Binding var selection: DataGroup?
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                chip("All", nil)
+                ForEach(groups) { (group: DataGroup) in
+                    chip(group.short, group)
+                }
+            }
+        }
+    }
+
+    private func chip(_ title: String, _ group: DataGroup?) -> some View {
+        let isOn = selection == group
+        return Button {
+            selection = group
+        } label: {
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(isOn ? Look.accent : Color.primary)
+                .padding(.horizontal, 12)
+                .frame(height: 32)
+                .background(isOn ? Look.accent.opacity(0.16) : Look.card, in: Capsule())
+                // The chip is drawn 32 points tall and takes touches over 44.
+                .padding(.vertical, 6)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+}
+
+/// One value on the Data tab: its name, the line of its last minute, the number and unit.
+/// The number takes its limit's colour once the reading is past one.
+private struct DataRow: View {
+    let field: Field
+    let value: Double?
+    let trend: [ValueHistory.PlotPoint]
+
+    private var shown: (value: String, unit: String) {
+        guard let value = value else { return ("\u{2014}", "") }
+        return Presentation.text(for: field, value: value)
+    }
+
+    private var tint: Color? {
+        guard let value = value else { return Color(uiColor: .tertiaryLabel) }
+        return DashColor.text(for: GaugeLimits.level(for: field, value: value))
+    }
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Text(Presentation.title(for: field))
+                .font(.subheadline)
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+            Sparkline(points: trend)
+                .frame(width: 56, height: 20)
+
+            HStack(alignment: .firstTextBaseline, spacing: 3) {
+                Text(shown.value)
+                    .font(.system(size: 18, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(tint ?? Color.primary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                Text(shown.unit)
+                    .font(.caption)
+                    .foregroundStyle(Look.dim)
+                    .lineLimit(1)
+            }
+            .frame(width: 104, alignment: .trailing)
+        }
+        .padding(.horizontal, 14)
+        .frame(minHeight: 46)
+        .contentShape(Rectangle())
     }
 }
 
@@ -99,7 +222,7 @@ struct LinkCard: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
+        .background(Look.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 
     private var title: String {
@@ -181,45 +304,6 @@ struct LinkCard: View {
             }
             .buttonStyle(.bordered)
         }
-    }
-}
-
-/// One value: title, number, unit.
-struct GaugeTile: View {
-    let field: Field
-    let value: Double?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(Presentation.title(for: field))
-                .font(.caption)
-                .foregroundStyle(Color.secondary)
-                .lineLimit(1)
-
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(shownValue)
-                    .font(.system(.title, design: .rounded).weight(.semibold))
-                    .monospacedDigit()
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-                Text(shownUnit)
-                    .font(.footnote)
-                    .foregroundStyle(Color.secondary)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
-        .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
-    }
-
-    private var shownValue: String {
-        guard let value = value else { return "—" }
-        return Presentation.text(for: field, value: value).value
-    }
-
-    private var shownUnit: String {
-        guard let value = value else { return "" }
-        return Presentation.text(for: field, value: value).unit
     }
 }
 

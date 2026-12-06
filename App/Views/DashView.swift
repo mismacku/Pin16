@@ -2,13 +2,15 @@ import OBDCore
 import SwiftUI
 import UIKit
 
-/// The driving screen: the six values watched most, large enough to read at a glance.
+/// The driving screen: engine speed on an arc, and under it a grid of nine cells, three
+/// to a row. What the truck is doing (speed, gear, lock-up), what the engine is doing
+/// (boost, load, throttle), and the three temperatures with how near each is to its
+/// limits.
 ///
-/// Upright it stacks them: engine speed, gear and lock-up, load, throttle, boost.
-/// Turned sideways on a phone (a dash mount) it lays the same values out in three columns
-/// and hides the tab bar. Everything else the app decodes is on the Data tab.
+/// Turned sideways on a phone (a dash mount) the arc sits beside the grid and the tab bar
+/// is hidden. Everything else the app decodes is on the Data tab.
 ///
-/// While a recording is under way both layouts add a large Mark button (`MarkButton`).
+/// While a recording is under way both layouts add a Mark button (`MarkButton`).
 struct DashView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.verticalSizeClass) private var verticalSizeClass
@@ -23,7 +25,7 @@ struct DashView: View {
                 upright
             }
         }
-        .background(Color(uiColor: .systemBackground).ignoresSafeArea())
+        .background(Look.background.ignoresSafeArea())
         .toolbar(isSideways ? .hidden : .visible, for: .tabBar)
     }
 
@@ -31,112 +33,111 @@ struct DashView: View {
 
     private var upright: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
+            VStack(spacing: 12) {
                 if model.isConnected {
-                    DashStatusRow()
+                    DashHeader()
                 } else {
                     LinkCard()
                 }
 
-                TachBlock(rpm: model.values["rpm"], text: shown("rpm").value, numberSize: 80, barHeight: 16)
+                TachArc(rpm: model.values["rpm"], text: shown("rpm").value, diameter: 236)
 
-                HStack(spacing: 12) {
-                    GearTile(gear: shown("gear_commanded").value, range: range)
-                    LockupTile(isOn: lockup)
-                }
-                .fixedSize(horizontal: false, vertical: true)
-
-                levels(spacing: 14, legend: true)
-
-                HStack(spacing: 0) {
-                    StripCell(title: "Coolant", text: reading("coolant"), level: level("coolant"))
-                    Divider()
-                    StripCell(title: "Trans fluid", text: reading("atf_temp"), level: level("atf_temp"))
-                    Divider()
-                    StripCell(title: "Intake air", text: reading("iat"), level: level("iat"))
-                }
-                .frame(height: 56)
-                .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 14))
+                grid(compact: false)
             }
             .padding(.horizontal, 20)
-            .padding(.top, 8)
+            .padding(.top, 4)
             .padding(.bottom, 24)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            // Pinned below the gauges, at the thumb's end of the screen and far from
-            // Disconnect: the gauges keep their places and scroll clear of it.
+            // Pinned below the gauges, at the thumb's end of the screen: the gauges keep
+            // their places and scroll clear of it.
             if model.recording != nil {
                 MarkButton(size: .dash)
                     .padding(.horizontal, 20)
                     .padding(.vertical, 8)
-                    .background(Color(uiColor: .systemBackground))
+                    .background(Look.background)
             }
         }
     }
 
     private var sideways: some View {
-        VStack(spacing: 12) {
-            HStack(alignment: .center, spacing: 26) {
-                VStack(alignment: .leading, spacing: 8) {
-                    GearBlock(gear: shown("gear_commanded").value, range: range, numberSize: 130)
-                    LockupPill(isOn: lockup)
-                }
-                .frame(width: 170)
-
-                TachBlock(rpm: model.values["rpm"], text: shown("rpm").value, numberSize: 96, barHeight: 20)
-                    .frame(maxWidth: .infinity)
-
-                // While recording, Mark sits under the levels in their column: the gear
-                // and engine speed stay where they are, and the levels rise a little.
-                VStack(spacing: 12) {
-                    levels(spacing: 16, legend: false)
-                        .frame(maxHeight: .infinity)
-                    if model.recording != nil {
-                        MarkButton(size: .dash)
-                    }
-                }
-                .frame(width: 210)
+        VStack(spacing: 10) {
+            HStack(alignment: .center, spacing: 20) {
+                TachArc(rpm: model.values["rpm"], text: shown("rpm").value, diameter: 196)
+                grid(compact: true)
             }
             .frame(maxHeight: .infinity)
 
-            HStack(spacing: 18) {
+            HStack(spacing: 14) {
                 if model.isConnected {
                     DashStatusLabel()
                     if let recording = model.recording {
-                        RecordingMark(started: recording.started)
+                        RecordingPill(started: recording.started)
                     }
                 } else {
                     DashConnectButtons()
                 }
                 Spacer(minLength: 0)
-                StripItem(title: "Speed", text: reading("speed"))
-                StripItem(title: "Coolant", text: reading("coolant"), level: level("coolant"))
-                StripItem(title: "Trans fluid", text: reading("atf_temp"), level: level("atf_temp"))
-                StripItem(title: "Intake air", text: reading("iat"), level: level("iat"))
+                // Under the right thumb, where it can be found without looking.
+                if model.recording != nil {
+                    MarkButton(size: .row)
+                }
             }
-            .padding(.horizontal, 16)
-            .frame(height: 48)
-            .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 14))
+            .padding(.horizontal, 14)
+            .frame(height: 52)
+            .background(Look.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 10)
+        .padding(.vertical, 8)
     }
 
-    /// Load, throttle and boost. `legend` names the two ends of the boost bar, where
-    /// there is room for a line under it.
-    private func levels(spacing: CGFloat, legend: Bool) -> some View {
-        VStack(spacing: spacing) {
-            LevelRow(title: "Load", text: shown("load").value, unit: "%", bar: .level(percent("load")))
-            LevelRow(title: "Throttle", text: shown("throttle").value, unit: "%", bar: .level(percent("throttle")))
-            LevelRow(
-                title: "Boost",
-                tag: "est.",
-                text: boostText,
-                unit: "psi",
-                bar: .centered(boostFraction),
-                tint: isInBoost ? DashColor.boost : nil,
-                ends: legend ? (leading: "vacuum", trailing: "boost") : nil
-            )
+    /// The nine cells. `compact` is the sideways form: shorter cells and smaller figures.
+    private func grid(compact: Bool) -> some View {
+        let tall: CGFloat = compact ? 68 : 88
+        let short: CGFloat = compact ? 62 : 78
+        let big: CGFloat = compact ? 30 : 38
+        let figure: CGFloat = compact ? 20 : 22
+        return VStack(spacing: compact ? 8 : 12) {
+            HStack(spacing: 10) {
+                DashCell(title: "Speed", height: tall) {
+                    CellFigure(text: shown("speed").value, unit: shown("speed").unit, size: big, weight: .bold)
+                }
+                DashCell(title: "Gear", trailing: range.isEmpty ? "" : "Range " + range, height: tall) {
+                    CellFigure(text: shown("gear_commanded").value, unit: "", size: big, weight: .bold)
+                }
+                DashCell(title: "Lock-up", height: tall) {
+                    LockupState(isOn: lockup, size: compact ? 22 : 26)
+                }
+            }
+            HStack(spacing: 10) {
+                DashCell(title: "Boost est.", height: short) {
+                    CellFigure(text: boostText, unit: "psi", size: figure, tint: isInBoost ? DashColor.boost : nil)
+                    ZeroBar(fraction: boostFraction)
+                }
+                DashCell(title: "Load", height: short) {
+                    CellFigure(text: shown("load").value, unit: "%", size: figure)
+                    FillBar(fraction: percent("load"))
+                }
+                DashCell(title: "Throttle", height: short) {
+                    CellFigure(text: shown("throttle").value, unit: "%", size: figure)
+                    FillBar(fraction: percent("throttle"))
+                }
+            }
+            HStack(spacing: 10) {
+                temperature("Coolant", "coolant", height: short, figure: figure)
+                temperature("Trans", "atf_temp", height: short, figure: figure)
+                temperature("Intake", "iat", height: short, figure: figure)
+            }
+        }
+    }
+
+    /// A temperature's cell: the reading, in its limit's colour once it is past one, over
+    /// a bar that shows how far it is from the caution and danger zones.
+    private func temperature(_ title: String, _ name: String, height: CGFloat, figure: CGFloat) -> some View {
+        let state = level(name)
+        return DashCell(title: title, level: state, height: height) {
+            CellFigure(text: shown(name).value, unit: shown(name).unit, size: figure, tint: DashColor.text(for: state))
+            RangeBar(hasZones: GaugeLimits.byField[name] != nil, position: rangePosition(name))
         }
     }
 
@@ -160,7 +161,7 @@ struct DashView: View {
         return ImperialUnits.convert(value, unit: BoostEstimate.field.unit).value
     }
 
-    /// The boost estimate as a share of the bar.
+    /// The boost estimate as a share of the bar's reach, -1 to 1.
     private var boostFraction: Double {
         (boostPsi ?? 0) / Self.boostFullScale
     }
@@ -185,10 +186,16 @@ struct DashView: View {
         return GaugeLimits.level(for: field, value: value)
     }
 
-    /// A field's number and unit together, e.g. "183 °F".
-    private func reading(_ name: String) -> String {
-        let text = shown(name)
-        return text.unit.isEmpty ? text.value : text.value + " " + text.unit
+    /// Where a reading sits on its range bar (see `RangeScale`), or nil while it has no
+    /// value or no limits to be measured against.
+    private func rangePosition(_ name: String) -> Double? {
+        guard let value = model.values[name],
+              let field = model.fields.first(where: { $0.name == name }),
+              let limit = GaugeLimits.byField[name] else {
+            return nil
+        }
+        let shownValue = ImperialUnits.convert(value, unit: field.unit).value
+        return RangeScale.position(shown: shownValue, limit: limit)
     }
 
     /// A percentage field as a fraction of full scale, or 0 while it has no value.
@@ -216,429 +223,347 @@ private func valueColor(_ text: String) -> Color {
 
 // MARK: - Engine speed
 
-/// The engine speed: a large number over a twelve-segment bar, 500 rpm to a segment.
-/// The top of the bar is tinted where `GaugeLimits` puts the caution and danger zones,
-/// and the number takes a zone's colour while the engine is in it.
-private struct TachBlock: View {
+/// The engine speed on an arc that opens at the bottom, with the number in its middle.
+/// The arc's upper stretches are tinted where `GaugeLimits` puts the caution and danger
+/// zones, and the lit part and the number take a zone's colour while the engine is in it.
+private struct TachArc: View {
     let rpm: Double?
     let text: String
-    let numberSize: CGFloat
-    let barHeight: CGFloat
+    /// Across the middle of the arc's line.
+    let diameter: CGFloat
 
-    /// The right-hand end of the bar. A scale, not a red line.
-    private static let fullScale = 6000.0
+    /// The arc is three quarters of a circle, from half past seven round to half past four.
+    private static let sweep = 0.75
+    private static let startDegrees = 135.0
+    /// The break between two zones of the track, as a share of the scale.
+    private static let gap = 0.006
+
+    private var line: CGFloat { diameter >= 220 ? 14 : 12 }
+    private var radius: CGFloat { diameter / 2 }
 
     private var level: GaugeLevel {
         rpm.map { GaugeLimits.level(field: "rpm", shown: $0) } ?? .normal
     }
 
-    private func scaleColor(_ thousand: Int) -> Color {
-        GaugeLimits.level(field: "rpm", shown: Double(thousand) * 1000) == .danger
-            ? DashColor.danger
-            : Color.secondary
+    private var zones: (caution: Double, danger: Double)? {
+        TachScale.zones(limit: GaugeLimits.byField["rpm"])
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("RPM")
-                .font(.footnote.weight(.semibold))
-                .kerning(0.6)
-                .foregroundStyle(Color.secondary)
-
-            Text(text)
-                .font(.system(size: numberSize, weight: .semibold, design: .rounded))
-                .monospacedDigit()
-                .foregroundStyle(DashColor.text(for: level) ?? valueColor(text))
-                .lineLimit(1)
-                .minimumScaleFactor(0.5)
-
-            SegmentBar(fraction: (rpm ?? 0) / Self.fullScale, fullScale: Self.fullScale)
-                .frame(height: barHeight)
-
-            HStack(spacing: 0) {
-                ForEach(0..<7, id: \.self) { thousand in
-                    Text(String(thousand))
-                        .foregroundStyle(scaleColor(thousand))
-                    if thousand < 6 {
-                        Spacer(minLength: 0)
-                    }
-                }
-            }
-            .font(.caption2)
-            .monospacedDigit()
-            .foregroundStyle(Color.secondary)
+        ZStack {
+            track
+            Circle()
+                .trim(from: 0, to: CGFloat(Self.sweep * TachScale.fraction(rpm: rpm ?? 0)))
+                .stroke(DashColor.text(for: level) ?? Look.accent, style: StrokeStyle(lineWidth: line, lineCap: .round))
+                .rotationEffect(Angle.degrees(Self.startDegrees))
+                .animation(.linear(duration: 0.1), value: rpm)
+            ticks
+            numerals
+            middle
         }
+        .frame(width: diameter, height: diameter)
+        .padding(line / 2)
+        // The open bottom of the arc takes no room: what is under it moves up into it.
+        .frame(height: (diameter + line) * 0.9, alignment: .top)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Engine speed")
         .accessibilityValue(text + " rpm")
     }
-}
 
-private struct SegmentBar: View {
-    let fraction: Double
-    /// The engine speed at the bar's right-hand end, which places the zones.
-    let fullScale: Double
-
-    private static let segments = 12
-
-    var body: some View {
-        HStack(spacing: 3) {
-            ForEach(0..<Self.segments, id: \.self) { index in
-                Segment(lit: Self.lit(index, of: fraction), zone: zone(index))
+    /// The unlit arc, in up to three stretches, with a round end at each end of it.
+    private var track: some View {
+        ZStack {
+            if let zones = zones {
+                stretch(from: 0, to: zones.caution - Self.gap, color: Look.arcTrack)
+                stretch(from: zones.caution + Self.gap, to: zones.danger - Self.gap, color: DashColor.unlit(.caution))
+                stretch(from: zones.danger + Self.gap, to: 1, color: DashColor.unlit(.danger))
+                end(atStart: false, color: zones.danger < 1 ? DashColor.unlit(.danger) : Look.arcTrack)
+            } else {
+                stretch(from: 0, to: 1, color: Look.arcTrack)
+                end(atStart: false, color: Look.arcTrack)
             }
+            end(atStart: true, color: Look.arcTrack)
         }
     }
 
-    /// The zone a segment lies in, judged by the engine speed at its left edge.
-    private func zone(_ index: Int) -> GaugeLevel {
-        GaugeLimits.level(field: "rpm", shown: fullScale * Double(index) / Double(Self.segments))
+    /// One stretch of the track, between two shares of the scale, with square ends.
+    private func stretch(from: Double, to: Double, color: Color) -> some View {
+        Circle()
+            .trim(from: CGFloat(Self.sweep * max(from, 0)), to: CGFloat(Self.sweep * max(to, max(from, 0))))
+            .stroke(color, style: StrokeStyle(lineWidth: line, lineCap: .butt))
+            .rotationEffect(Angle.degrees(Self.startDegrees))
     }
 
-    /// How much of one segment is lit, 0 to 1.
-    private static func lit(_ index: Int, of fraction: Double) -> Double {
-        let total = min(max(fraction, 0), 1) * Double(segments)
-        return min(max(total - Double(index), 0), 1)
+    /// The round end of the track: a dot the width of the line over the arc's last point.
+    private func end(atStart: Bool, color: Color) -> some View {
+        // Both ends are 45 degrees below the horizontal, either side of the middle.
+        let reach = radius * 0.7071
+        return Circle()
+            .fill(color)
+            .frame(width: line, height: line)
+            .offset(x: atStart ? -reach : reach, y: reach)
     }
-}
 
-private struct Segment: View {
-    let lit: Double
-    let zone: GaugeLevel
+    /// A tick every thousand rpm, just inside the arc.
+    private var ticks: some View {
+        ForEach(0..<7, id: \.self) { (thousand: Int) in
+            Capsule()
+                .fill(Look.tick)
+                .frame(width: 2, height: 7)
+                .offset(y: -(radius - line / 2 - 9))
+                .rotationEffect(Angle.degrees(Self.startDegrees + 90 + 45 * Double(thousand)))
+        }
+    }
 
-    var body: some View {
-        GeometryReader { proxy in
-            ZStack(alignment: .leading) {
-                DashColor.unlit(zone)
-                DashColor.lit(zone)
-                    .frame(width: proxy.size.width * CGFloat(lit))
+    /// 0, 2, 4 and 6 inside the ticks, the last in the danger colour where the zone is.
+    private var numerals: some View {
+        ForEach([0, 2, 4, 6], id: \.self) { (thousand: Int) in
+            Text(String(thousand))
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(numeralColor(thousand))
+                .offset(numeralOffset(thousand))
+        }
+    }
+
+    private func numeralColor(_ thousand: Int) -> Color {
+        GaugeLimits.level(field: "rpm", shown: Double(thousand) * 1000) == .danger ? DashColor.danger : Look.dim
+    }
+
+    private func numeralOffset(_ thousand: Int) -> CGSize {
+        let degrees = Self.startDegrees + 45 * Double(thousand)
+        let radians = degrees * Double.pi / 180
+        let reach = Double(radius - line / 2 - 24)
+        return CGSize(width: CGFloat(reach * cos(radians)), height: CGFloat(reach * sin(radians)))
+    }
+
+    private var middle: some View {
+        VStack(spacing: 0) {
+            Text("RPM")
+                .font(.system(size: 12, weight: .semibold))
+                .kerning(0.8)
+                .foregroundStyle(Look.dim)
+            Text(text)
+                .font(.system(size: diameter * 0.26, weight: .bold, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(DashColor.text(for: level) ?? valueColor(text))
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+            if diameter >= 220, let limit = GaugeLimits.byField["rpm"] {
+                Text("red zone from " + limit.danger.formatted(.number.precision(.fractionLength(0))))
+                    .font(.system(size: 12))
+                    .foregroundStyle(Look.dim)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: 3))
+        .frame(width: diameter * 0.72)
     }
 }
 
-// MARK: - Gear and lock-up
+// MARK: - Cells
 
-/// The commanded gear with the lever's range beside its label.
-private struct GearBlock: View {
-    let gear: String
-    let range: String
-    let numberSize: CGFloat
+/// One cell of the grid: a small title over what it shows, on a card.
+private struct DashCell<Content: View>: View {
+    let title: String
+    let trailing: String
+    let level: GaugeLevel
+    let height: CGFloat
+    let content: () -> Content
+
+    /// `trailing` is a few quiet words at the title's right (the gear's range); `level`
+    /// puts a warning sign there instead while the reading is past a limit, so that the
+    /// state does not rest on colour alone.
+    init(
+        title: String,
+        trailing: String = "",
+        level: GaugeLevel = .normal,
+        height: CGFloat,
+        @ViewBuilder content: @escaping () -> Content
+    ) {
+        self.title = title
+        self.trailing = trailing
+        self.level = level
+        self.height = height
+        self.content = content
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text("GEAR")
-                    .font(.caption.weight(.semibold))
-                    .kerning(0.6)
+            HStack(spacing: 4) {
+                Text(title.uppercased())
+                    .font(.system(size: 11, weight: .semibold))
+                    .kerning(0.7)
+                    .foregroundStyle(Look.dim)
+                    .lineLimit(1)
                 Spacer(minLength: 0)
-                if !range.isEmpty {
-                    Text("Range " + range)
-                        .font(.caption)
+                if level != .normal {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.system(size: 11))
+                        .foregroundStyle(DashColor.text(for: level) ?? Look.dim)
+                } else if !trailing.isEmpty {
+                    Text(trailing)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(Look.dim)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
                 }
             }
-            .foregroundStyle(Color.secondary)
-
-            Text(gear)
-                .font(.system(size: numberSize, weight: .bold, design: .rounded))
-                .monospacedDigit()
-                .foregroundStyle(valueColor(gear))
-                .lineLimit(1)
-                .minimumScaleFactor(0.5)
+            Spacer(minLength: 0)
+            content()
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Gear")
-        .accessibilityValue(range.isEmpty ? gear : gear + ", range " + range)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, minHeight: height, maxHeight: height, alignment: .topLeading)
+        .background(Look.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .accessibilityElement(children: .combine)
     }
 }
 
-/// The height of the upright Dash's gear and lock-up tiles: one short row between them.
-private let compactTileHeight: CGFloat = 64
-
-/// The upright Dash's gear tile: the title and the lever's range at the left, the
-/// commanded gear at the right.
-private struct GearTile: View {
-    let gear: String
-    let range: String
+/// A cell's number with its unit after it, in figures that do not jump about as they
+/// change. `tint` is a colour that means something (boost, a limit passed).
+private struct CellFigure: View {
+    let text: String
+    let unit: String
+    let size: CGFloat
+    var weight: Font.Weight = .semibold
+    var tint: Color?
 
     var body: some View {
-        HStack(spacing: 8) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("GEAR")
-                    .font(.caption.weight(.semibold))
-                    .kerning(0.6)
-                if !range.isEmpty {
-                    Text("Range " + range)
-                        .font(.caption)
-                }
-            }
-            .foregroundStyle(Color.secondary)
-
-            Spacer(minLength: 0)
-
-            Text(gear)
-                .font(.system(size: 44, weight: .bold, design: .rounded))
+        HStack(alignment: .firstTextBaseline, spacing: 3) {
+            Text(text)
+                .font(.system(size: size, weight: weight, design: .rounded))
                 .monospacedDigit()
-                .foregroundStyle(valueColor(gear))
+                .foregroundStyle(tint ?? valueColor(text))
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
+            if !unit.isEmpty {
+                Text(unit)
+                    .font(.system(size: size >= 30 ? 13 : 12, weight: .medium))
+                    .foregroundStyle(Look.dim)
+                    .lineLimit(1)
+            }
         }
-        .padding(.horizontal, 14)
-        .frame(maxWidth: .infinity)
-        .frame(height: compactTileHeight)
-        .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 16))
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Gear")
-        .accessibilityValue(range.isEmpty ? gear : gear + ", range " + range)
     }
 }
 
 /// Lit while the torque converter clutch is asked to lock; a hollow ring while it is not.
 private struct LockupLamp: View {
     let isOn: Bool
-    var ring: CGFloat = 4
 
     var body: some View {
         if isOn {
             Circle().fill(Color.green)
         } else {
-            Circle().strokeBorder(Color(uiColor: .systemGray2), lineWidth: ring)
+            Circle().strokeBorder(Look.tick, lineWidth: 3)
         }
     }
 }
 
-private func lockupText(_ isOn: Bool?) -> String {
-    guard let isOn = isOn else { return noValue }
-    return isOn ? "On" : "Off"
-}
-
-/// The upright Dash's lock-up tile: the title at the left, the lamp and its state at the
-/// right.
-private struct LockupTile: View {
+/// The lock-up cell's content: the lamp and "On" or "Off".
+private struct LockupState: View {
     let isOn: Bool?
+    let size: CGFloat
+
+    private var text: String {
+        guard let isOn = isOn else { return noValue }
+        return isOn ? "On" : "Off"
+    }
 
     var body: some View {
         HStack(spacing: 8) {
-            Text("LOCK-UP")
-                .font(.caption.weight(.semibold))
-                .kerning(0.6)
-                .foregroundStyle(Color.secondary)
-                .lineLimit(1)
-
-            Spacer(minLength: 0)
-
-            LockupLamp(isOn: isOn ?? false, ring: 3)
-                .frame(width: 24, height: 24)
-            Text(lockupText(isOn))
-                .font(.system(size: 28, weight: .semibold, design: .rounded))
-                .foregroundStyle(isOn == true ? Color.primary : Color.secondary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.5)
-        }
-        .padding(.horizontal, 14)
-        .frame(maxWidth: .infinity)
-        .frame(height: compactTileHeight)
-        .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 16))
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Lock-up")
-        .accessibilityValue(lockupText(isOn))
-    }
-}
-
-private struct LockupPill: View {
-    let isOn: Bool?
-
-    var body: some View {
-        HStack(spacing: 10) {
             LockupLamp(isOn: isOn ?? false)
-                .frame(width: 18, height: 18)
-            Text("Lock-up " + lockupText(isOn).lowercased())
-                .font(.subheadline.weight(.semibold))
+                .frame(width: size - 4, height: size - 4)
+            Text(text)
+                .font(.system(size: size, weight: .semibold, design: .rounded))
                 .foregroundStyle(isOn == true ? Color.primary : Color.secondary)
                 .lineLimit(1)
-                .minimumScaleFactor(0.7)
         }
-        .padding(.horizontal, 14)
-        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-        .overlay(Capsule().strokeBorder(Color(uiColor: .systemGray3), lineWidth: 2))
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Lock-up")
-        .accessibilityValue(lockupText(isOn))
+        .frame(height: size + 12)
     }
 }
 
-// MARK: - Bars and small readouts
+// MARK: - Bars
 
-/// A title, a value and a bar.
-private struct LevelRow: View {
-
-    enum Bar {
-        /// 0 to 1, filling from the left.
-        case level(Double)
-        /// -1 to 1, growing from the middle: vacuum to the left, boost to the right.
-        case centered(Double)
-    }
-
-    let title: String
-    var tag: String? = nil
-    let text: String
-    let unit: String
-    let bar: Bar
-    /// A colour for the value while it means something, such as being in boost.
-    var tint: Color? = nil
-    /// Names for the bar's two ends, shown small beneath it.
-    var ends: (leading: String, trailing: String)? = nil
-
-    var body: some View {
-        VStack(spacing: 6) {
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(title)
-                    .font(.subheadline)
-                    .foregroundStyle(Color.secondary)
-                if let tag = tag {
-                    Text(tag)
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(Color.secondary)
-                        .padding(.horizontal, 5)
-                        .padding(.vertical, 1)
-                        .background(Color(uiColor: .tertiarySystemFill), in: RoundedRectangle(cornerRadius: 4))
-                }
-                Spacer(minLength: 0)
-                Text(text)
-                    .font(.system(size: 26, weight: .semibold, design: .rounded))
-                    .monospacedDigit()
-                    .foregroundStyle(tint ?? valueColor(text))
-                    .lineLimit(1)
-                Text(unit)
-                    .font(.footnote)
-                    .foregroundStyle(Color.secondary)
-                    .frame(width: 38, alignment: .leading)
-            }
-
-            switch bar {
-            case .level(let fraction):
-                LevelBar(fraction: fraction)
-            case .centered(let fraction):
-                CenteredBar(fraction: fraction)
-            }
-
-            if let ends = ends {
-                HStack {
-                    Text(ends.leading)
-                    Spacer(minLength: 0)
-                    Text(ends.trailing)
-                }
-                .font(.caption2)
-                .foregroundStyle(Color.secondary)
-            }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(tag == nil ? title : title + ", estimated")
-        .accessibilityValue(text + " " + unit)
-    }
-}
-
-private struct LevelBar: View {
+/// A share of full scale, lit from the left.
+private struct FillBar: View {
     let fraction: Double
 
     var body: some View {
-        GeometryReader { proxy in
+        GeometryReader { (proxy: GeometryProxy) in
             ZStack(alignment: .leading) {
-                Capsule().fill(Color(uiColor: .tertiarySystemFill))
-                Capsule().fill(Color.accentColor)
+                Capsule().fill(Look.track)
+                Capsule()
+                    .fill(Look.accent)
                     .frame(width: proxy.size.width * CGFloat(min(max(fraction, 0), 1)))
             }
         }
-        .frame(height: 10)
+        .frame(height: 5)
+        .accessibilityHidden(true)
     }
 }
 
-/// A bar that grows from a mark in the middle: grey to the left for vacuum, the boost
-/// colour to the right for boost.
-private struct CenteredBar: View {
+/// Boost either side of atmospheric: vacuum grows to the left of the middle in grey,
+/// boost to the right in the boost colour. `fraction` is -1 to 1.
+private struct ZeroBar: View {
     let fraction: Double
 
     var body: some View {
-        GeometryReader { proxy in
+        GeometryReader { (proxy: GeometryProxy) in
             let half = proxy.size.width / 2
-            let clamped = CGFloat(min(max(fraction, -1), 1))
-            let length = abs(clamped) * half
-
+            let reach = half * CGFloat(min(abs(fraction), 1))
             ZStack(alignment: .leading) {
-                Color(uiColor: .tertiarySystemFill)
+                Rectangle().fill(Look.track)
                 Rectangle()
-                    .fill(clamped >= 0 ? DashColor.boost : Color(uiColor: .systemGray))
-                    .frame(width: length)
-                    .offset(x: clamped >= 0 ? half : half - length)
+                    .fill(fraction >= 0 ? DashColor.boost : Look.vacuum)
+                    .frame(width: reach)
+                    .offset(x: fraction >= 0 ? half : half - reach)
                 Rectangle()
                     .fill(Color.primary)
                     .frame(width: 2)
                     .offset(x: half - 1)
             }
+            .clipShape(Capsule())
         }
-        .frame(height: 10)
-        .clipShape(Capsule())
+        .frame(height: 5)
+        .accessibilityHidden(true)
     }
 }
 
-/// A strip reading's title. While the reading is high it takes the level's colour and a
-/// warning mark, so the colour is not the only sign.
-private struct StripTitle: View {
-    let title: String
-    let level: GaugeLevel
+/// How near a reading is to its limits: a track whose last two stretches are the caution
+/// and danger zones, with a marker where the reading is (see `RangeScale`). Without
+/// limits it is a plain track.
+private struct RangeBar: View {
+    let hasZones: Bool
+    let position: Double?
 
     var body: some View {
-        HStack(spacing: 3) {
-            if level != .normal {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .accessibilityLabel(level == .danger ? "Too high" : "High")
+        GeometryReader { (proxy: GeometryProxy) in
+            let width = proxy.size.width
+            let zone = width * CGFloat(RangeScale.zoneShare)
+            ZStack(alignment: .leading) {
+                HStack(spacing: 2) {
+                    if hasZones {
+                        Rectangle().fill(Look.track).frame(width: max(width - zone * 2 - 4, 0))
+                        Rectangle().fill(DashColor.unlit(.caution)).frame(width: zone)
+                        Rectangle().fill(DashColor.unlit(.danger)).frame(width: zone)
+                    } else {
+                        Rectangle().fill(Look.track)
+                    }
+                }
+                .frame(height: 5)
+                .clipShape(Capsule())
+
+                if let position = position {
+                    RoundedRectangle(cornerRadius: 1.5)
+                        .fill(Color.primary)
+                        .frame(width: 3, height: 11)
+                        .offset(x: min(max(width * CGFloat(position) - 1.5, 0), max(width - 3, 0)))
+                }
             }
-            Text(title)
+            .frame(height: 11)
         }
-        .foregroundStyle(DashColor.text(for: level) ?? Color.secondary)
-    }
-}
-
-/// One cell of the upright strip: a small title over its reading.
-private struct StripCell: View {
-    let title: String
-    let text: String
-    var level: GaugeLevel = .normal
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            StripTitle(title: title, level: level)
-                .font(.caption2)
-            Text(text)
-                .font(.body.weight(.semibold))
-                .monospacedDigit()
-                .foregroundStyle(DashColor.text(for: level) ?? valueColor(text))
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 14)
-        .accessibilityElement(children: .combine)
-    }
-}
-
-/// One item of the sideways strip: a small title beside its reading.
-private struct StripItem: View {
-    let title: String
-    let text: String
-    var level: GaugeLevel = .normal
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            StripTitle(title: title, level: level)
-                .font(.caption)
-            Text(text)
-                .font(.subheadline.weight(.semibold))
-                .monospacedDigit()
-                .foregroundStyle(DashColor.text(for: level) ?? valueColor(text))
-        }
-        .lineLimit(1)
-        .accessibilityElement(children: .combine)
+        .frame(height: 11)
+        .accessibilityHidden(true)
     }
 }
 
@@ -672,9 +597,11 @@ private struct DashStatusLabel: View {
     }
 }
 
-/// "REC 1:42" in red while a recording is under way.
+/// "REC 1:42" in red while a recording is under way. `tint` is for the words where they
+/// sit on a tinted pill.
 struct RecordingMark: View {
     let started: Date
+    var tint = Color.red
 
     var body: some View {
         TimelineView(.periodic(from: started, by: 1)) { context in
@@ -685,7 +612,7 @@ struct RecordingMark: View {
                 Text("REC " + Self.clock(context.date.timeIntervalSince(started)))
                     .font(.footnote.weight(.semibold))
                     .monospacedDigit()
-                    .foregroundStyle(Color.red)
+                    .foregroundStyle(tint)
                     .lineLimit(1)
             }
         }
@@ -701,27 +628,70 @@ struct RecordingMark: View {
     }
 }
 
-private struct DashStatusRow: View {
+/// The top of the upright Dash while connected: what the app is connected to, how fast
+/// the gauges are refreshing, the recording's clock, and a menu with Disconnect in it,
+/// where a stray touch will not find it.
+private struct DashHeader: View {
     @EnvironmentObject private var model: AppModel
+
+    private var adapter: String {
+        var parts: [String] = []
+        if !model.adapterName.isEmpty {
+            parts.append(model.adapterName)
+        }
+        if let voltage = model.voltage {
+            parts.append(voltage.formatted(.number.precision(.fractionLength(1))) + " V at the port")
+        }
+        return parts.joined(separator: ", ")
+    }
 
     var body: some View {
         HStack(spacing: 8) {
             DashStatusLabel()
-            if let recording = model.recording {
-                RecordingMark(started: recording.started)
-            } else if model.updatesPerSecond > 0 {
-                Text(model.updatesPerSecond.formatted(.number.precision(.fractionLength(1))) + " updates/s")
+            if model.updatesPerSecond > 0 {
+                Text(model.updatesPerSecond.formatted(.number.precision(.fractionLength(1))) + "/s")
                     .font(.footnote)
-                    .foregroundStyle(Color.secondary)
+                    .monospacedDigit()
+                    .foregroundStyle(Look.dim)
                     .lineLimit(1)
+                    .accessibilityLabel("\(model.updatesPerSecond.formatted(.number.precision(.fractionLength(1)))) updates a second")
             }
             Spacer(minLength: 0)
-            Button("Disconnect") {
-                model.disconnect()
+            if let recording = model.recording {
+                RecordingPill(started: recording.started)
             }
-            .font(.subheadline.weight(.medium))
+            Menu {
+                Section {
+                    Button(role: .destructive) {
+                        model.disconnect()
+                    } label: {
+                        Label("Disconnect", systemImage: "xmark.circle")
+                    }
+                } header: {
+                    Text(adapter.isEmpty ? "Link" : adapter)
+                }
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(Color.secondary)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel("More")
         }
         .frame(minHeight: 44)
+    }
+}
+
+/// The recording's clock on a red-tinted pill.
+private struct RecordingPill: View {
+    let started: Date
+
+    var body: some View {
+        RecordingMark(started: started, tint: Look.recordingText)
+            .padding(.horizontal, 10)
+            .frame(height: 28)
+            .background(Look.recordingFill, in: Capsule())
     }
 }
 

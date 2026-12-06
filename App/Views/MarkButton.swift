@@ -11,8 +11,10 @@ extension DashColor {
 /// Marks the moment in the recording under way, for something felt or heard that is
 /// worth finding afterwards (see `AppModel.mark`). Shown only while recording.
 ///
-/// Each tap is felt as a firm tap and seen as the button turning to "Marked" for a moment,
-/// so it can be pressed without looking; the count so far is always on it.
+/// At rest it is a quiet button, close to the cards around it, so that it does not pull
+/// the eye from the gauges. Each tap is felt as a firm tap and seen as the button turning
+/// green with "Marked" for a moment, so it can be pressed without looking; the count so
+/// far is always on it.
 struct MarkButton: View {
 
     enum Size {
@@ -61,44 +63,42 @@ struct MarkButton: View {
     }
 
     private var label: some View {
-        HStack(spacing: size == .dash ? 12 : 6) {
+        HStack(spacing: size == .dash ? 10 : 6) {
             Image(systemName: symbol)
                 .font(titleFont)
-            VStack(alignment: .leading, spacing: 0) {
-                Text(title)
-                    .font(titleFont)
-                    .lineLimit(1)
-                if size == .dash {
-                    Text(MarkDisplay.count(marks))
-                        .font(.footnote.weight(.semibold))
-                        .monospacedDigit()
-                        .lineLimit(1)
-                }
-            }
-            if size == .row {
-                Text(String(marks))
-                    .font(.subheadline.weight(.semibold))
-                    .monospacedDigit()
-                    .padding(.horizontal, 6)
-                    .background(Color.white.opacity(0.25), in: Capsule())
-            }
+            Text(title)
+                .font(titleFont)
+                .lineLimit(1)
+            Text(String(marks))
+                .font(.subheadline.weight(.semibold))
+                .monospacedDigit()
+                .padding(.horizontal, 7)
+                .frame(minWidth: 24, minHeight: 24)
+                .background(flash == nil ? Look.markBadge : Color.white.opacity(0.25), in: Capsule())
         }
-        .foregroundStyle(Color.white)
+        .foregroundStyle(flash == nil ? Look.markText : Color.white)
         .padding(.horizontal, size == .dash ? 20 : 12)
         .frame(maxWidth: size == .dash ? CGFloat.infinity : nil)
-        .frame(height: size == .dash ? 64 : 44)
+        .frame(height: size == .dash ? 56 : 44)
         .background(background, in: shape)
+        .overlay {
+            // At rest the button is close to the cards around it; the outline keeps it
+            // a button.
+            if flash == nil {
+                shape.strokeBorder(Look.markBorder, lineWidth: 1)
+            }
+        }
         .contentShape(shape)
     }
 
     private var shape: RoundedRectangle {
-        RoundedRectangle(cornerRadius: size == .dash ? 16 : 10)
+        RoundedRectangle(cornerRadius: size == .dash ? 18 : 12, style: .continuous)
     }
 
     private var titleFont: Font {
         switch size {
         case .dash:
-            return Font.title2.weight(.bold)
+            return Font.system(.title3, design: .rounded).weight(.semibold)
         case .row:
             return Font.headline
         }
@@ -133,7 +133,7 @@ struct MarkButton: View {
         case .failed:
             return DashColor.danger
         case nil:
-            return DashColor.mark
+            return Look.markFill
         }
     }
 

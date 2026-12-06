@@ -131,3 +131,79 @@ enum Presentation {
         }
     }
 }
+
+/// The Data tab's groups, in the order they are shown.
+enum DataGroup: String, CaseIterable, Identifiable {
+    case engine
+    case fuel
+    case transmission
+    case temperatures
+    case phone
+    case other
+
+    var id: String { rawValue }
+
+    /// The heading over the group's values.
+    var title: String {
+        switch self {
+        case .engine: return "Engine"
+        case .fuel: return "Fuel"
+        case .transmission: return "Transmission"
+        case .temperatures: return "Temperatures"
+        case .phone: return "Phone"
+        case .other: return "Other"
+        }
+    }
+
+    /// The same in a word, for the filter above the list.
+    var short: String {
+        switch self {
+        case .transmission: return "Trans"
+        case .temperatures: return "Temps"
+        case .engine, .fuel, .phone, .other: return title
+        }
+    }
+}
+
+/// One group's values, as the Data tab lists them.
+struct GroupedFields: Identifiable {
+    let group: DataGroup
+    let fields: [Field]
+
+    var id: DataGroup { group }
+}
+
+extension Presentation {
+
+    private static let groups: [DataGroup: Set<String>] = [
+        .fuel: [
+            "mpg", "fuel_rate", "mpg_trip", "trim_b1", "trim_b2", "short_trim_b1", "short_trim_b2",
+            "afr_b1", "afr_b2", "lambda_b1", "lambda_b2", "o2_voltage",
+        ],
+        .transmission: ["speed", "gear_bits", "gear_commanded", "lockup"],
+        .temperatures: ["coolant", "atf_temp", "iat", "iat_dup", "cat_temp_1", "cat_temp_2"],
+        .phone: ["gps_speed", "altitude", "g_long", "g_lat", "pitch", "roll"],
+    ]
+
+    /// The group a value is listed under. What this app has a title for and is in none of
+    /// the other groups is the engine's; a value it has never heard of is "Other".
+    static func group(for field: Field) -> DataGroup {
+        for (group, names) in groups where names.contains(field.name) {
+            return group
+        }
+        return styles[field.name] == nil ? .other : .engine
+    }
+
+    /// The fields by group, each group in the usual order, leaving out groups with none.
+    static func grouped(_ fields: [Field]) -> [GroupedFields] {
+        let inOrder = ordered(fields)
+        var out: [GroupedFields] = []
+        for group in DataGroup.allCases {
+            let members = inOrder.filter { Presentation.group(for: $0) == group }
+            if !members.isEmpty {
+                out.append(GroupedFields(group: group, fields: members))
+            }
+        }
+        return out
+    }
+}

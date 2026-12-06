@@ -67,6 +67,8 @@ struct RootView: View {
                 .tabItem { Label("Log", systemImage: "text.alignleft") }
                 .tag(LaunchOptions.Tab.log)
         }
+        // The app's accent, for the selected tab and everything that can be tapped.
+        .tint(Look.accent)
         // An alarm shows over whichever tab is in front.
         .overlay(alignment: .top) {
             AlarmBanner()

@@ -312,7 +312,7 @@ private struct PageTileView: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 16))
+        .background(Look.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         .contentShape(.dragPreview, RoundedRectangle(cornerRadius: 16))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
@@ -327,7 +327,8 @@ private struct PageTileView: View {
 }
 
 /// A line of a value's last minute, scaled to fill its frame from lowest to highest.
-private struct Sparkline: View {
+/// Also drawn beside each value on the Data tab.
+struct Sparkline: View {
     let points: [ValueHistory.PlotPoint]
 
     var body: some View {
