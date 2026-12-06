@@ -63,6 +63,19 @@ final class ExportPlanTests: XCTestCase {
         XCTAssertEqual(plan.copies, [source[3]])
     }
 
+    func testANewerFileInTheFolderIsSomeoneElsesAndIsLeftAlone() {
+        // The report tool can save a summary into the folder. It is a different size
+        // from the app's, and newer: the app must not put its own over it.
+        let copied = recording("drive-0900")
+        let own = file("drive-0900.summary.json", bytes: 700, at: 30)
+        let theirs = file("drive-0900.summary.json", bytes: 815, at: 3600)
+        let plan = ExportPlan.make(source: copied + [own], folder: copied + [theirs], inProgress: nil)
+        XCTAssertTrue(plan.copies.isEmpty)
+        // Once the app's own is made again after it, the app's is the newer and goes over.
+        let later = file("drive-0900.summary.json", bytes: 702, at: 7200)
+        XCTAssertEqual(ExportPlan.make(source: copied + [later], folder: copied + [theirs], inProgress: nil).copies, [later])
+    }
+
     func testAFileChangedAtTheSameSizeIsCopiedAgain() {
         let copied = recording("drive-0900")
         var source = copied
@@ -154,14 +167,14 @@ final class ExportPlanTests: XCTestCase {
     }
 
     func testPaths() {
-        XCTAssertEqual(ExportPlan.relativePath(day: "2026-12-06", fileName: "drive-0942.gps.csv"), "2026-12-06/drive-0942.gps.csv")
-        XCTAssertEqual(ExportPlan.recordingID(of: "2026-12-06/drive-0942.csv.meta.json"), "2026-12-06/drive-0942")
-        XCTAssertNil(ExportPlan.recordingID(of: "drive-0942.csv"))
-        XCTAssertEqual(ExportPlan.presentPath(forListed: "2026-12-06/.drive-0942.csv.icloud"), "2026-12-06/drive-0942.csv")
-        XCTAssertEqual(ExportPlan.presentPath(forListed: "2026-12-06/drive-0942.csv"), "2026-12-06/drive-0942.csv")
-        let temporary = ExportPlan.temporaryName(for: "drive-0942.csv")
+        XCTAssertEqual(ExportPlan.relativePath(day: "2026-11-14", fileName: "drive-0815.gps.csv"), "2026-11-14/drive-0815.gps.csv")
+        XCTAssertEqual(ExportPlan.recordingID(of: "2026-11-14/drive-0815.csv.meta.json"), "2026-11-14/drive-0815")
+        XCTAssertNil(ExportPlan.recordingID(of: "drive-0815.csv"))
+        XCTAssertEqual(ExportPlan.presentPath(forListed: "2026-11-14/.drive-0815.csv.icloud"), "2026-11-14/drive-0815.csv")
+        XCTAssertEqual(ExportPlan.presentPath(forListed: "2026-11-14/drive-0815.csv"), "2026-11-14/drive-0815.csv")
+        let temporary = ExportPlan.temporaryName(for: "drive-0815.csv")
         XCTAssertTrue(temporary.hasPrefix("."))
-        XCTAssertNil(ExportPlan.presentPath(forListed: "2026-12-06/" + temporary), "a half-written copy is not a copy")
+        XCTAssertNil(ExportPlan.presentPath(forListed: "2026-11-14/" + temporary), "a half-written copy is not a copy")
     }
 
     // MARK: The status line

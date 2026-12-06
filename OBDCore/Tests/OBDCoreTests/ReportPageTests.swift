@@ -220,4 +220,25 @@ final class ReportPageTests: XCTestCase {
         XCTAssertEqual(joined[0].adapterSeconds, 58)
         XCTAssertEqual(ReportPageSections.joined([]), [])
     }
+
+    func testAQuoteJoinedToACombiningMarkIsStillEscaped() {
+        // "\"" followed by U+0301 is one character, and it is not equal to a quote.
+        // The checks below look at scalars, because a search by character would miss it
+        // for the same reason the escaping once did.
+        let sly = "a\"\u{0301} onmouseover=x"
+        let escaped = ReportPageMarkup.escape(sly)
+        XCTAssertFalse(escaped.unicodeScalars.contains("\""))
+        XCTAssertEqual(Array(escaped.unicodeScalars), Array("a&quot;\u{0301} onmouseover=x".unicodeScalars))
+        XCTAssertEqual(Array(ReportPageMarkup.escape("<\u{0301}&\u{0301}'\u{0301}>").unicodeScalars),
+                       Array("&lt;\u{0301}&amp;\u{0301}&#39;\u{0301}&gt;".unicodeScalars))
+
+        var summary = DriveSummary.sample
+        summary.traces[0].title = sly
+        summary.extremes[0].title = sly
+        let scalars = Array(ReportPage.html(summary: summary, notes: sly, earlier: []).unicodeScalars)
+        for index in scalars.indices.dropFirst() where scalars[index] == "\u{0301}" {
+            XCTAssertNotEqual(scalars[index - 1], "\"", "a raw quote reached the page before a combining mark")
+        }
+        XCTAssertTrue(scalars.contains("\u{0301}"), "the text itself should still be on the page")
+    }
 }

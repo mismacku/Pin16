@@ -11,6 +11,11 @@ import OBDCore
 /// front. Passes run one at a time off the main thread; a call during one asks for one
 /// more pass after it. Nothing in the folder is ever deleted, and the recording still
 /// being written is left until it ends.
+///
+/// A pass first sees that each recording has its summary (see `SummaryStore`), so a
+/// recording reaches the folder whole, and the summary in the folder is always the
+/// phone's own, made with the owner's settings, before anything on the other side
+/// looks at the recording.
 @MainActor
 final class ExportFolderStore: ObservableObject {
 
@@ -30,6 +35,11 @@ final class ExportFolderStore: ObservableObject {
     /// property it belongs to changes.
     private var recordings: [Recording] = []
     private var inProgress: URL?
+    /// Makes a recording's summary when it has none. Not kept alive by this store.
+    private weak var summaries: SummaryStore?
+    /// The recordings a summary has been asked for, so one that cannot be made (a file
+    /// that cannot be read) is not asked for again on every pass.
+    private var summaryAsked = Set<String>()
 
     private var isCopying = false
     private var wantsAnotherPass = false
@@ -58,8 +68,9 @@ final class ExportFolderStore: ObservableObject {
         updateStatus()
     }
 
-    func attach(to model: AppModel, recordings: RecordingStore) {
+    func attach(to model: AppModel, recordings: RecordingStore, summaries: SummaryStore? = nil) {
         guard !isAttached, !sample else { return }
+        self.summaries = summaries
         self.recordings = recordings.recordings
         inProgress = model.recording?.csv
         recordings.$recordings
@@ -91,7 +102,7 @@ final class ExportFolderStore: ObservableObject {
 
     /// Copies whatever the chosen folder still lacks. Safe to call often.
     func sync() {
-        guard !sample, let bookmark = defaults.data(forKey: Self.bookmarkKey) else { return }
+        guard !sample, defaults.data(forKey: Self.bookmarkKey) != nil else { return }
         guard !isCopying else {
             wantsAnotherPass = true
             return
@@ -99,13 +110,49 @@ final class ExportFolderStore: ObservableObject {
         isCopying = true
         updateStatus()
 
+        let passGeneration = generation
+        Task { [weak self] in
+            await self?.makeMissingSummaries()
+            self?.startPass(generation: passGeneration)
+        }
+    }
+
+    /// Asks for the summary of each finished recording that has none beside it, one at a
+    /// time. A summary saved reads the list of recordings again, so by the time this
+    /// returns the list this store holds has the new files in it.
+    private func makeMissingSummaries() async {
+        guard let summaries = summaries else { return }
+        for recording in recordings {
+            guard !summaryAsked.contains(recording.id) else { continue }
+            if let writing = inProgress, writing.standardizedFileURL == recording.csv.standardizedFileURL {
+                continue
+            }
+            let summaryName = DriveSummary.url(beside: recording.csv).lastPathComponent
+            let hasSummary = recording.files.contains { (file: URL) -> Bool in file.lastPathComponent == summaryName }
+            guard !hasSummary else { continue }
+            summaryAsked.insert(recording.id)
+            _ = await summaries.summary(for: recording)
+        }
+    }
+
+    /// Starts the copying itself, off the main thread, unless the folder was changed or
+    /// forgotten while the summaries were being made.
+    private func startPass(generation passGeneration: Int) {
+        guard passGeneration == generation, let bookmark = defaults.data(forKey: Self.bookmarkKey) else {
+            isCopying = false
+            updateStatus()
+            if wantsAnotherPass {
+                wantsAnotherPass = false
+                sync()
+            }
+            return
+        }
         let pass = ExportFolderPass(
             bookmark: bookmark,
             sources: sources(),
             inProgress: inProgress.map(Self.path(of:)),
             disk: disk
         )
-        let passGeneration = generation
         let progress: @Sendable (Int) async -> Void = { [weak self] (left: Int) in
             await self?.heard(left: left, generation: passGeneration)
         }

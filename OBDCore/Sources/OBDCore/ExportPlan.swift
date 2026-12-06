@@ -4,7 +4,7 @@ import Foundation
 /// it last changed. Either of the last two may be unknown, as for a file in iCloud Drive
 /// that is not downloaded.
 public struct ExportPlanFile: Equatable, Sendable {
-    /// Below the folder, day first: "2026-12-06/drive-0942.gps.csv".
+    /// Below the folder, day first: "2026-11-14/drive-0815.gps.csv".
     public let path: String
     public let bytes: Int?
     public let modified: Date?
@@ -83,16 +83,25 @@ public struct ExportPlan: Equatable, Sendable {
         return ExportPlan(copies: copies, recordings: recordings.count, recordingsLeft: left.count)
     }
 
-    /// Whether `file` must be copied, given the copy the folder holds, if any. A copy
-    /// is out of date when its size differs or the original changed after it; where the
-    /// folder cannot say (a placeholder), the copy is taken to be current.
+    /// Whether one of the app's files should be copied over what the folder holds.
+    ///
+    /// It is copied when the folder lacks it, or holds an older version: the app's file
+    /// has changed since the copy was made, or is a different size. A copy that is
+    /// *newer* than the app's file was put there by someone else (the report tool can
+    /// save a summary into the folder), and is left alone whatever its size: the app
+    /// never overwrites what it did not write. Each copy is given its original's date,
+    /// so a copy of the app's own is never the newer of the two.
     public static func needsCopy(_ file: ExportPlanFile, copy: ExportPlanFile?) -> Bool {
         guard let copy = copy else { return true }
-        if let bytes = file.bytes, let copied = copy.bytes, bytes != copied {
-            return true
+        if let modified = file.modified, let copied = copy.modified {
+            if copied.timeIntervalSince(modified) > dateTolerance {
+                return false
+            }
+            if modified.timeIntervalSince(copied) > dateTolerance {
+                return true
+            }
         }
-        if let modified = file.modified, let copied = copy.modified,
-           modified.timeIntervalSince(copied) > dateTolerance {
+        if let bytes = file.bytes, let copied = copy.bytes, bytes != copied {
             return true
         }
         return false
@@ -103,7 +112,7 @@ public struct ExportPlan: Equatable, Sendable {
         day + "/" + fileName
     }
 
-    /// The recording a file belongs to, "2026-12-06/drive-0942", from its path: the day
+    /// The recording a file belongs to, "2026-11-14/drive-0815", from its path: the day
     /// and the file name up to its first dot. Nil for a path that is not `<day>/<file>`.
     public static func recordingID(of path: String) -> String? {
         let parts = path.split(separator: "/", omittingEmptySubsequences: false)

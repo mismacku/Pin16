@@ -62,7 +62,7 @@ struct Pin16App: App {
                     // The summary is written first and the copy follows it: a summary
                     // saved beside a recording changes the list the copy watches.
                     summaries.attach(to: model, recordings: recordings, settings: settings)
-                    exportFolder.attach(to: model, recordings: recordings)
+                    exportFolder.attach(to: model, recordings: recordings, summaries: summaries)
                 }
         }
     }

@@ -14,9 +14,9 @@ on:
       - '.github/workflows/report-tool.yml'
   workflow_dispatch:
 
-# Writing the release needs this, and only this workflow has it.
+# Nothing here may write by default. Only the job that publishes is given more, below.
 permissions:
-  contents: write
+  contents: read
 
 # A publish is not cancelled half way, which could leave the release with no asset; a
 # newer run waits for the one before it instead.
@@ -33,11 +33,14 @@ env:
 
 jobs:
   tool:
-    name: Build, check and publish
+    name: Build and check
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
+      # The token is not left in the checkout, which the build container can see.
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       # Built inside the official Swift image, as the runner's own user so the files it
       # leaves are the runner's. The Swift standard library and Foundation are linked in,
@@ -82,14 +85,32 @@ jobs:
           path: dist/${{ env.PACKAGE }}
           if-no-files-found: error
 
-      # Only main publishes: a run started by hand on another branch builds and checks
-      # but leaves the release alone. The release is made the first time, and its one
-      # asset is replaced each time after. It is never marked latest, so it does not
-      # stand in for the app's own releases.
-      - name: Publish the release
-        if: github.ref == 'refs/heads/main'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  # Only main publishes: a run started by hand on another branch builds and checks but
+  # leaves the release alone. This job is the only one that can write, and it runs no
+  # code from the repository: it takes the package the job above made and checked.
+  publish:
+    name: Publish the release
+    needs: tool
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Fetch the package
+        run: |
+          gh run download "$GITHUB_RUN_ID" --name pin16-report-linux-x86_64 --dir dist
+          ls -l "dist/$PACKAGE"
+
+      # The release is made the first time, and its one asset is replaced each time
+      # after. It is never marked latest, so it does not stand in for the app's own
+      # releases. Its tag stays on the commit it was first made at; the notes and the
+      # VERSION file inside the package say which commit each build is from.
+      - name: Publish
         run: |
           notes="The report tool for Linux x86_64, built from ${GITHUB_SHA} on $(date -u +%Y-%m-%d). Unpack it anywhere and run pin16-report/pin16-report --help."
           if ! gh release view report-tool > /dev/null 2>&1; then

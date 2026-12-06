@@ -19,8 +19,19 @@ struct ExportFolderDisk: Sendable {
     }
 
     /// Why the folder could not be used.
-    enum Problem: Error {
+    enum Problem: Error, LocalizedError {
         case unreachable
+        /// Something that is not a file sits where a recording's file should go.
+        case notAFile(String)
+
+        var errorDescription: String? {
+            switch self {
+            case .unreachable:
+                return "The folder can't be reached."
+            case .notAFile(let name):
+                return "\(name) in the folder is not a file, so it was left alone."
+            }
+        }
     }
 
     /// A bookmark for a folder just picked in the system's folder picker, to open it
@@ -145,7 +156,13 @@ struct ExportFolderDisk: Sendable {
                     // The copy carries the original's date, so the next pass sees them as one.
                     try? files.setAttributes([.modificationDate: modified], ofItemAtPath: temporary.path)
                 }
-                if files.fileExists(atPath: target.path) {
+                var isFolder: ObjCBool = false
+                if files.fileExists(atPath: target.path, isDirectory: &isFolder) {
+                    // The listing only knows files. A folder under a recording file's
+                    // name is not the app's, and replacing it would delete what is in it.
+                    if isFolder.boolValue {
+                        throw Problem.notAFile(target.lastPathComponent)
+                    }
                     _ = try files.replaceItemAt(target, withItemAt: temporary)
                 } else {
                     try files.moveItem(at: temporary, to: target)

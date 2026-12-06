@@ -48,11 +48,11 @@ The folder the app copies recordings to: one folder per day, each recording a CS
 its side files beside it.
 
 ```
-<folder>/2026-12-06/drive-1231.csv                 the recording
-<folder>/2026-12-06/drive-1231.csv.meta.json       how it was made, and whether it ended cleanly
-<folder>/2026-12-06/drive-1231.gps.csv             side files: GPS track, motion, marks
-<folder>/2026-12-06/drive-1231.summary.json        the drive summary (the app or this tool)
-<folder>/2026-12-06/drive-1231.report.html         the report page (this tool)
+<folder>/2026-11-14/drive-0815.csv                 the recording
+<folder>/2026-11-14/drive-0815.csv.meta.json       how it was made, and whether it ended cleanly
+<folder>/2026-11-14/drive-0815.gps.csv             side files: GPS track, motion, marks
+<folder>/2026-11-14/drive-0815.summary.json        the drive summary (the app makes it and copies it here)
+<folder>/2026-11-14/drive-0815.report.html         the report page (this tool)
 <folder>/_notes/...                                the Mac side's own; never scanned
 ```
 
@@ -79,8 +79,8 @@ version), so a summary the phone made with the owner's settings is not made agai
 the standard ones. With neither, the standard settings are used.
 
 ```
-$ pin16-report summary ~/Drives/2026-12-06/drive-1231.csv --save > /dev/null
-$ pin16-report summary drive-1231.csv | jq '.miles, .mpg'
+$ pin16-report summary ~/Drives/2026-11-14/drive-0815.csv --save > /dev/null
+$ pin16-report summary drive-0815.csv | jq '.miles, .mpg'
 14.6
 15.1
 ```
@@ -103,10 +103,10 @@ saved.
 - `--out`: where to write the page. By default `<name>.report.html` beside the recording.
 
 ```
-$ pin16-report page ~/Drives/2026-12-06/drive-1231.csv \
-    --notes ~/Drives/_notes/drive-1231.txt \
+$ pin16-report page ~/Drives/2026-11-14/drive-0815.csv \
+    --notes ~/Drives/_notes/drive-0815.txt \
     --earlier ~/Drives/2026-12-05/*.summary.json
-/Users/me/Drives/2026-12-06/drive-1231.report.html
+/Users/me/Drives/2026-11-14/drive-0815.report.html
 ```
 
 ### scan
@@ -143,7 +143,7 @@ With `--json`, an array with these keys, always all present (null when not known
 
 ```
 $ pin16-report scan ~/Drives --needs-report --json | jq -r '.[] | select(.downloaded) | .path'
-/Users/me/Drives/2026-12-06/drive-1231.csv
+/Users/me/Drives/2026-11-14/drive-0815.csv
 ```
 
 ### changes

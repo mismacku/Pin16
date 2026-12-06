@@ -51,7 +51,7 @@ public struct ExportPlanStatus: Equatable, Sendable {
         }
     }
 
-    /// The problem with one file, in words: "drive-0942.gps.csv could not be copied: …".
+    /// The problem with one file, in words: "drive-0815.gps.csv could not be copied: …".
     public static func fileProblem(fileName: String, reason: String) -> String {
         "\(fileName) could not be copied: \(reason)"
     }

@@ -10,7 +10,7 @@ enum ScanCommand {
     struct Entry: Encodable {
         /// The CSV's full path. For a recording not yet downloaded, where it will be.
         var path: String
-        /// The name of the folder it is in: the day, "2026-12-06", for the app's layout.
+        /// The name of the folder it is in: the day, "2026-11-14", for the app's layout.
         var day: String
         var name: String
         /// False when iCloud Drive holds only a placeholder for the CSV: it cannot be
