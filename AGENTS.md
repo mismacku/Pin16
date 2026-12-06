@@ -55,6 +55,16 @@ Never:
 * weaken or delete the tests in `ReadOnlyPolicyTests` and `SessionTests` that hold the
   lock, and the exception's edges, in place.
 
+## The watch
+
+The watch app is a remote control for a recording. It asks the phone app for three
+things (start a recording, stop it, mark a moment) and for where things stand, and
+`WatchCommand` in `OBDCore/Sources/OBDCore/WatchLink.swift` is the whole list. It never
+talks to the adapter, and a mark only adds a line to a file on the phone.
+
+Never add a command that connects or disconnects, reads or clears codes, or sends
+anything toward the truck, and keep the test in `WatchLinkTests` that holds this.
+
 ## The decode rules
 
 `OBDCore/Sources/OBDCore/Resources/rules.json` is a copy of a file the owner keeps
