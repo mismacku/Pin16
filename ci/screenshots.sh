@@ -39,7 +39,8 @@ shot() {
 # The first launch on a fresh Simulator is slow.
 xcrun simctl ui "$udid" appearance light
 shot NotConnected 20
-shot Data 10 -demo -tab data
+# Long enough for the line beside each value to have some length.
+shot Data 25 -demo -tab data
 shot Codes 10 -demo -tab codes
 shot Log 10 -demo -tab log
 
@@ -48,6 +49,7 @@ shot DashLight 10 -demo
 shot DashPullLight 10 -demo -sampledrive
 xcrun simctl ui "$udid" appearance dark
 shot Dash 10 -demo
+shot DataDark 25 -demo -tab data
 shot DashLandscape 12 -demo -landscape
 
 # A hard pull, to show the colours a quiet demo pass leaves dark: the tach's upper zones,

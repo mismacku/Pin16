@@ -63,7 +63,7 @@ struct DashView: View {
     private var sideways: some View {
         VStack(spacing: 10) {
             HStack(alignment: .center, spacing: 20) {
-                TachArc(rpm: model.values["rpm"], text: shown("rpm").value, diameter: 196)
+                TachArc(rpm: model.values["rpm"], text: shown("rpm").value, diameter: 228)
                 grid(compact: true)
             }
             .frame(maxHeight: .infinity)
@@ -78,12 +78,16 @@ struct DashView: View {
                     DashConnectButtons()
                 }
                 Spacer(minLength: 0)
+                if model.isConnected {
+                    DashMoreMenu()
+                }
                 // Under the right thumb, where it can be found without looking.
                 if model.recording != nil {
                     MarkButton(size: .row)
                 }
             }
-            .padding(.horizontal, 14)
+            .padding(.leading, 14)
+            .padding(.trailing, model.recording != nil ? 4 : 0)
             .frame(height: 52)
             .background(Look.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
@@ -91,12 +95,23 @@ struct DashView: View {
         .padding(.vertical, 8)
     }
 
-    /// The nine cells. `compact` is the sideways form: shorter cells and smaller figures.
+    /// A cell's height: its title, its figure, and the bar under the figure if it has
+    /// one, with the cell's own padding. Worked out, not guessed, so that a figure is
+    /// never squeezed to fit.
+    private static func cellHeight(figure: CGFloat, bar: CGFloat) -> CGFloat {
+        let title: CGFloat = 14
+        let line = (figure * 1.22).rounded(.up)
+        return title + 8 + line + (bar > 0 ? 4 + bar : 0) + 22
+    }
+
+    /// The nine cells. `compact` is the sideways form: a little smaller, to fit the
+    /// height of a phone on its side.
     private func grid(compact: Bool) -> some View {
-        let tall: CGFloat = compact ? 68 : 88
-        let short: CGFloat = compact ? 62 : 78
-        let big: CGFloat = compact ? 30 : 38
-        let figure: CGFloat = compact ? 20 : 22
+        let big: CGFloat = compact ? 32 : 38
+        let figure: CGFloat = compact ? 24 : 22
+        let tall = Self.cellHeight(figure: big, bar: 0)
+        let short = Self.cellHeight(figure: figure, bar: FillBar.height)
+        let ranged = Self.cellHeight(figure: figure, bar: RangeBar.height)
         return VStack(spacing: compact ? 8 : 12) {
             HStack(spacing: 10) {
                 DashCell(title: "Speed", height: tall) {
@@ -124,9 +139,9 @@ struct DashView: View {
                 }
             }
             HStack(spacing: 10) {
-                temperature("Coolant", "coolant", height: short, figure: figure)
-                temperature("Trans", "atf_temp", height: short, figure: figure)
-                temperature("Intake", "iat", height: short, figure: figure)
+                temperature("Coolant", "coolant", height: ranged, figure: figure)
+                temperature("Trans", "atf_temp", height: ranged, figure: figure)
+                temperature("Intake", "iat", height: ranged, figure: figure)
             }
         }
     }
@@ -486,6 +501,8 @@ private struct LockupState: View {
 
 /// A share of full scale, lit from the left.
 private struct FillBar: View {
+    static let height: CGFloat = 5
+
     let fraction: Double
 
     var body: some View {
@@ -497,7 +514,7 @@ private struct FillBar: View {
                     .frame(width: proxy.size.width * CGFloat(min(max(fraction, 0), 1)))
             }
         }
-        .frame(height: 5)
+        .frame(height: Self.height)
         .accessibilityHidden(true)
     }
 }
@@ -524,7 +541,7 @@ private struct ZeroBar: View {
             }
             .clipShape(Capsule())
         }
-        .frame(height: 5)
+        .frame(height: FillBar.height)
         .accessibilityHidden(true)
     }
 }
@@ -533,6 +550,8 @@ private struct ZeroBar: View {
 /// and danger zones, with a marker where the reading is (see `RangeScale`). Without
 /// limits it is a plain track.
 private struct RangeBar: View {
+    static let height: CGFloat = 11
+
     let hasZones: Bool
     let position: Double?
 
@@ -556,13 +575,13 @@ private struct RangeBar: View {
                 if let position = position {
                     RoundedRectangle(cornerRadius: 1.5)
                         .fill(Color.primary)
-                        .frame(width: 3, height: 11)
+                        .frame(width: 3, height: Self.height)
                         .offset(x: min(max(width * CGFloat(position) - 1.5, 0), max(width - 3, 0)))
                 }
             }
-            .frame(height: 11)
+            .frame(height: Self.height)
         }
-        .frame(height: 11)
+        .frame(height: Self.height)
         .accessibilityHidden(true)
     }
 }
@@ -629,21 +648,9 @@ struct RecordingMark: View {
 }
 
 /// The top of the upright Dash while connected: what the app is connected to, how fast
-/// the gauges are refreshing, the recording's clock, and a menu with Disconnect in it,
-/// where a stray touch will not find it.
+/// the gauges are refreshing, the recording's clock, and the menu (`DashMoreMenu`).
 private struct DashHeader: View {
     @EnvironmentObject private var model: AppModel
-
-    private var adapter: String {
-        var parts: [String] = []
-        if !model.adapterName.isEmpty {
-            parts.append(model.adapterName)
-        }
-        if let voltage = model.voltage {
-            parts.append(voltage.formatted(.number.precision(.fractionLength(1))) + " V at the port")
-        }
-        return parts.joined(separator: ", ")
-    }
 
     var body: some View {
         HStack(spacing: 8) {
@@ -660,26 +667,47 @@ private struct DashHeader: View {
             if let recording = model.recording {
                 RecordingPill(started: recording.started)
             }
-            Menu {
-                Section {
-                    Button(role: .destructive) {
-                        model.disconnect()
-                    } label: {
-                        Label("Disconnect", systemImage: "xmark.circle")
-                    }
-                } header: {
-                    Text(adapter.isEmpty ? "Link" : adapter)
-                }
-            } label: {
-                Image(systemName: "ellipsis")
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(Color.secondary)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
-            }
-            .accessibilityLabel("More")
+            DashMoreMenu()
         }
         .frame(minHeight: 44)
+    }
+}
+
+/// The Dash's menu: the adapter and the voltage at the port as its heading, and
+/// Disconnect, kept here so that a stray touch while driving does not find it.
+private struct DashMoreMenu: View {
+    @EnvironmentObject private var model: AppModel
+
+    private var adapter: String {
+        var parts: [String] = []
+        if !model.adapterName.isEmpty {
+            parts.append(model.adapterName)
+        }
+        if let voltage = model.voltage {
+            parts.append(voltage.formatted(.number.precision(.fractionLength(1))) + " V at the port")
+        }
+        return parts.joined(separator: ", ")
+    }
+
+    var body: some View {
+        Menu {
+            Section {
+                Button(role: .destructive) {
+                    model.disconnect()
+                } label: {
+                    Label("Disconnect", systemImage: "xmark.circle")
+                }
+            } header: {
+                Text(adapter.isEmpty ? "Link" : adapter)
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.body.weight(.semibold))
+                .foregroundStyle(Color.secondary)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel("More")
     }
 }
 
