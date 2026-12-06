@@ -10,6 +10,7 @@ final class FillUpStore: ObservableObject {
     init() {}
 
     /// Follows the drive computer's distance and fuel from here on, and sets the
-    /// settings' fuel correction as fill-ups are entered.
-    func attach(to drive: DriveComputer, settings: AppSettings) {}
+    /// settings' fuel correction as fill-ups are entered. The model says what the link
+    /// is to: a demo's or a played-back recording's miles are not the truck's.
+    func attach(to drive: DriveComputer, settings: AppSettings, model: AppModel) {}
 }

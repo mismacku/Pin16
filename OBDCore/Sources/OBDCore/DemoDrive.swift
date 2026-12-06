@@ -25,8 +25,29 @@ public enum DemoDrive {
     /// How long the engine takes to settle at the new gear's speed.
     static let shiftSeconds = 0.5
 
+    /// How one made-up drive differs from another, so that two of them can be told apart
+    /// side by side: a pull on a cool morning against one on a hot afternoon, say.
+    public struct Tune: Equatable, Sendable {
+        /// Multiplies the boost the pull makes.
+        public var boostScale: Double
+        /// Intake air temperature at the cruise, in °C.
+        public var intakeStart: Double
+        /// Added to the ignition advance at full throttle, in degrees.
+        public var advanceOffset: Double
+
+        public init(boostScale: Double = 1, intakeStart: Double = 30, advanceOffset: Double = 0) {
+            self.boostScale = boostScale
+            self.intakeStart = intakeStart
+            self.advanceOffset = advanceOffset
+        }
+
+        public static let standard = Tune()
+        /// A hot day: warmer air, a little less boost, a little less timing.
+        public static let hotDay = Tune(boostScale: 0.9, intakeStart: 41, advanceOffset: -2)
+    }
+
     /// The drive's values at one moment, by field name, in the rules file's own units.
-    public static func values(at seconds: TimeInterval) -> [String: Double] {
+    public static func values(at seconds: TimeInterval, tune: Tune = .standard) -> [String: Double] {
         var t = seconds.truncatingRemainder(dividingBy: loopSeconds)
         if t < 0 { t += loopSeconds }
 
@@ -71,14 +92,14 @@ public enum DemoDrive {
         // centrifugal blower makes, which climbs with engine speed.
         let barometer = 81.0
         let rise = min(max((rpm - 3000) / 2400, 0), 1)
-        let boostPsi = 0.4 + 6.8 * pow(rise, 1.7)
+        let boostPsi = (0.4 + 6.8 * pow(rise, 1.7)) * tune.boostScale
         let wideOpen = barometer + boostPsi * 6.894757
         let partThrottle = 24 + 0.9 * pedal
         let manifold = (1 - open) * partThrottle + open * wideOpen
 
         // Heat soaks in over the pull and goes again on the way down.
         let heat = t < pullEnd ? ramp(t, 8.3, pullEnd, 0, 1) : ramp(t, pullEnd, 36, 1, 0)
-        let intake = 30 + 16 * heat
+        let intake = tune.intakeStart + 16 * heat
 
         // The airflow that the boost estimate turns back into that manifold pressure.
         let litresPerSecond = rpm / 60 * BoostEstimate.displacement / 2 * BoostEstimate.volumetricEfficiency
@@ -105,7 +126,8 @@ public enum DemoDrive {
             "iat": intake,
             "coolant": 90 + 5 * heat,
             "atf_temp": 76 + 6 * heat,
-            "advance": (1 - open) * (pedal > 5 ? 34 : 22) + open * (10 + 8 * min(max((rpm - 3500) / 1900, 0), 1)),
+            "advance": (1 - open) * (pedal > 5 ? 34 : 22)
+                + open * (10 + tune.advanceOffset + 8 * min(max((rpm - 3500) / 1900, 0), 1)),
             "trim_b1": open >= 1 ? 2.3 : (pedal > 5 ? -3.9 : -1.6),
             "trim_b2": open >= 1 ? 1.6 : (pedal > 5 ? -4.7 : -2.3),
             "short_trim_b1": closedLoop ? 2.3 * sin(2 * Double.pi * t / 1.7) : 0,
@@ -117,8 +139,8 @@ public enum DemoDrive {
 
     /// The demo's captured blocks with the drive's values written over the fields the
     /// rules know: reply data by block key, each starting with the echoed block id.
-    public static func blocks(at seconds: TimeInterval, rules: Rules) -> [String: [UInt8]] {
-        let values = values(at: seconds)
+    public static func blocks(at seconds: TimeInterval, rules: Rules, tune: Tune = .standard) -> [String: [UInt8]] {
+        let values = values(at: seconds, tune: tune)
         var out: [String: [UInt8]] = [:]
         for (key, hex) in DemoAdapter.capturedBlocks {
             guard var reply = DemoAdapter.bytes(fromHex: hex) else { continue }
@@ -182,6 +204,7 @@ extension DemoDrive {
         seconds: TimeInterval,
         rules: Rules,
         startingAt offset: TimeInterval = 0,
+        tune: Tune = .standard,
         readsPerSecond: Double = 14,
         started: Date = Date(timeIntervalSince1970: 1_796_000_000),
         timeZone: TimeZone = TimeZone(secondsFromGMT: 0) ?? .current
@@ -196,7 +219,7 @@ extension DemoDrive {
         for read in 0..<max(reads, 0) {
             let elapsed = Double(read) / readsPerSecond
             let poll = gather.wanted
-            let reply = blocks(at: offset + elapsed, rules: rules)[poll.key]
+            let reply = blocks(at: offset + elapsed, rules: rules, tune: tune)[poll.key]
                 ?? (DemoAdapter.capturedBlocks[poll.key] ?? DemoAdapter.capturedPIDs[poll.key])
                     .flatMap { DemoAdapter.bytes(fromHex: $0) }
             let asked = started.addingTimeInterval(elapsed)

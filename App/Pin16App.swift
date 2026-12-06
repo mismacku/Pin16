@@ -53,7 +53,7 @@ struct Pin16App: App {
                     sensors.attach(to: model, settings: settings)
                     playback.attach(to: model)
                     trims.attach(to: model)
-                    fillUps.attach(to: drive, settings: settings)
+                    fillUps.attach(to: drive, settings: settings, model: model)
                     lockScreen.attach(to: model, alarms: alarms)
                 }
         }

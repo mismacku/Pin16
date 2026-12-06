@@ -134,4 +134,15 @@ final class DemoDriveTests: XCTestCase {
         // The barometer comes from the captured pass, so boost can be worked out.
         XCTAssertNotNil(series.first { $0.field.name == StandardFields.barometer.name })
     }
+
+    func testAHotDayMakesLessBoostFromWarmerAirWithLessTiming() {
+        let cool = DemoDrive.values(at: 16.7)
+        let hot = DemoDrive.values(at: 16.7, tune: .hotDay)
+        XCTAssertGreaterThan(hot["iat"] ?? 0, (cool["iat"] ?? 0) + 10)
+        XCTAssertLessThan(hot["maf"] ?? 0, cool["maf"] ?? 0)
+        XCTAssertEqual((cool["advance"] ?? 0) - (hot["advance"] ?? 0), 2, accuracy: 0.001)
+        // Engine and road speed are the same drive.
+        XCTAssertEqual(hot["rpm"], cool["rpm"])
+        XCTAssertEqual(hot["speed"], cool["speed"])
+    }
 }
