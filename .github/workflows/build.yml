@@ -96,6 +96,7 @@ jobs:
             CODE_SIGNING_ALLOWED=NO
           ci/check-watch-app.sh build/device/Build/Products/Release-iphoneos/Pin16.app
           ci/check-widgets.sh build/device/Build/Products/Release-iphoneos/Pin16.app
+          ci/check-files.sh build/device/Build/Products/Release-iphoneos/Pin16.app
           mkdir -p build/ipa/Payload
           cp -R build/device/Build/Products/Release-iphoneos/Pin16.app build/ipa/Payload/
           (cd build/ipa && zip -qry ../Pin16-unsigned.ipa Payload)

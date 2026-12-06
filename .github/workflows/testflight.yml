@@ -83,6 +83,10 @@ jobs:
       - name: Check the widget extension in the archive
         run: ci/check-widgets.sh build/Pin16.xcarchive/Products/Applications/Pin16.app
 
+      # And that the recordings will show in the Files app.
+      - name: Check the recordings show in Files
+        run: ci/check-files.sh build/Pin16.xcarchive/Products/Applications/Pin16.app
+
       - name: Write the API key and the export options
         run: |
           mkdir -p "$RUNNER_TEMP/asc"

@@ -11,6 +11,10 @@
 	<string>Shows where the truck went on a map and saves the track beside a recording.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
+	<key>UIFileSharingEnabled</key>
+	<true/>
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<true/>
 	<key>NSMotionUsageDescription</key>
 	<string>Measures acceleration, braking, cornering and tilt.</string>
 </dict>

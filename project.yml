@@ -61,10 +61,10 @@ targets:
         # every upload unless the answer is here.
         INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: "NO"
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.utilities
-        # Recordings are kept in the app's Documents folder. These two show that folder
-        # in the Files app (On My iPhone, Pin16), so recordings can be copied off.
-        INFOPLIST_KEY_UIFileSharingEnabled: "YES"
-        INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace: "YES"
+        # Recordings are kept in the app's Documents folder, and two keys show that folder
+        # in the Files app (On My iPhone, Pin16). They are in Config/Info.plist, not here:
+        # as an INFOPLIST_KEY_ setting UIFileSharingEnabled was dropped without a word, and
+        # with only one of the two the folder never appeared. ci/check-files.sh holds both.
 
   # The widget extension: the Live Activity on the Lock Screen and in the Dynamic Island
   # while a recording is under way. It has no Home Screen widgets. It is embedded in the
