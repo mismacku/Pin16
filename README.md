@@ -31,6 +31,16 @@ only the confirmation on the Codes tab can send.
   flow and economy with a trip computer, engine and wheel power, and 0 to 60 mph,
   eighth-mile and quarter-mile times. From the phone itself: a G-force circle, pitch and
   roll, and a map of where the truck went. The settings are here too.
+* **Pulls**: full-throttle pulls are found in your recordings and each gets a report:
+  speed and engine speed through it, peak estimated boost, power and torque, ignition
+  advance, fuel trims, the rise in intake air temperature, and the engine speed at each
+  shift. Two pulls can be put side by side.
+* **Fuel trims**: a grid of engine speed by load, each cell coloured by the average fuel
+  trim the engine computer applied there, built up across drives with the engine warm,
+  or for one recording.
+* **Fill-ups**: enter the gallons and the odometer at each fill-up. The tank's mpg at the
+  pump is shown beside the app's own, and the fuel correction is set from the last three
+  tanks.
 * **Alarms**: a banner, with a sound, a buzz or a spoken warning as you choose, when
   engine speed, coolant, transmission fluid, intake air or boost passes a limit. The
   limits are yours to set, and they colour the Dash.
@@ -41,9 +51,12 @@ only the confirmation on the Codes tab can send.
   has checked itself. Also here: which emissions monitors have run, the freeze frame
   kept with a code, and the engine computer's own monitor test results.
 * **Log**: record a drive. You tick what to record by name (engine basics, knock, misfire
-  counts and so on). A recording is a CSV with one row per pass and each block's raw
-  reply in it, with a `.meta.json` beside it. It carries on with the app in the
-  background or the phone locked. Recordings are kept by day, can be shared, and show in
+  counts and so on). A recording is a CSV with each block's raw reply in it and a
+  `.meta.json` beside it. A row is written each time the engine's values are read, about
+  seven times a second; fuel trims and timing are read two or three times a second, and
+  the rest every second or two, each carried in its column until it is read again (a
+  setting reads every block equally instead, one row a second). It carries on with the
+  app in the background or the phone locked. Recordings are kept by day, can be shared, and show in
   the Files app. With the settings on, the GPS track and the phone's motion are saved
   beside each recording as `.gps.csv` and `.motion.csv`. Open a recording to see it drawn
   across the drive and to play it back on every screen, as if the truck were driving it
@@ -51,6 +64,9 @@ only the confirmation on the Codes tab can send.
 * **Mark**: while recording, a Mark button on the Dash notes the moment, for something
   felt or heard. Marks are kept beside the recording as `.marks.csv`, drawn on its
   graphs, and can be jumped to during playback.
+* **Lock Screen and Dynamic Island**: while recording, the recording's clock, the coolant,
+  transmission fluid and intake air temperatures, an alarm when one is up, and a Mark
+  button, with the phone locked or another app in front.
 * **Apple Watch**: a small watch app is a remote control for the recording: Record, Stop
   and a large Mark button (or a double tap of the fingers on watches that have it). It
   talks only to the phone app, never to the adapter.
@@ -68,7 +84,7 @@ only the confirmation on the Codes tab can send.
 
 GitHub Actions builds every push on a hosted Apple silicon runner with Xcode 27
 (`.github/workflows/build.yml`). Each run tests the library, builds the app with its
-Apple Watch app inside it, and saves Simulator screenshots of both (the watch ones are
+Apple Watch app and its widget extension inside it, and saves Simulator screenshots of both (the watch ones are
 skipped with a notice if the runner has no watchOS Simulator) and an unsigned `.ipa` as
 artifacts.
 

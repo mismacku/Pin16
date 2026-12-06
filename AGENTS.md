@@ -65,6 +65,16 @@ talks to the adapter, and a mark only adds a line to a file on the phone.
 Never add a command that connects or disconnects, reads or clears codes, or sends
 anything toward the truck, and keep the test in `WatchLinkTests` that holds this.
 
+## The Lock Screen
+
+The widget extension (`Widgets/`) shows a recording under way as a Live Activity. It has
+one button, Mark, which is `MarkIntent` in `Shared/`: the system runs it in the phone
+app, where it adds a line to the recording's marks file, as the Mark button in the app
+does. The extension never talks to the adapter.
+
+Never add an intent, a widget button or a Shortcuts action that connects or disconnects,
+reads or clears codes, or sends anything toward the truck.
+
 ## The decode rules
 
 `OBDCore/Sources/OBDCore/Resources/rules.json` is a copy of a file the owner keeps
