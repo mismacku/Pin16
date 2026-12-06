@@ -1,0 +1,104 @@
+# Builds the report tool (Tools/pin16-report) for Linux x86_64 and publishes it as the one
+# asset of a rolling release, so a scheduled job with no Swift toolchain can download it
+# without logging in:
+#
+#     https://github.com/<owner>/<repo>/releases/download/report-tool/pin16-report-linux-x86_64.tar.gz
+name: report-tool
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'OBDCore/**'
+      - 'Tools/**'
+      - '.github/workflows/report-tool.yml'
+  workflow_dispatch:
+
+# Writing the release needs this, and only this workflow has it.
+permissions:
+  contents: write
+
+# A publish is not cancelled half way, which could leave the release with no asset; a
+# newer run waits for the one before it instead.
+concurrency:
+  group: report-tool-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  # The Swift the tool is built and checked with. The official image is pinned, rather
+  # than using whatever Swift the runner image carries this week, so a build is the same
+  # from one month to the next. Noble is Ubuntu 24.04, whose glibc the tool runs with.
+  SWIFT_IMAGE: swift:6.3.3-noble
+  PACKAGE: pin16-report-linux-x86_64.tar.gz
+
+jobs:
+  tool:
+    name: Build, check and publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      # Built inside the official Swift image, as the runner's own user so the files it
+      # leaves are the runner's. The Swift standard library and Foundation are linked in,
+      # so the tool needs nothing installed beyond what every Ubuntu has (glibc, libstdc++).
+      - name: Build
+        run: |
+          docker run --rm \
+            --user "$(id -u):$(id -g)" \
+            -e HOME=/tmp \
+            -v "$PWD:/src" -w /src/Tools/pin16-report \
+            "$SWIFT_IMAGE" \
+            bash -c 'swift --version && swift build -c release --static-swift-stdlib'
+
+      # The binary, the resources folder that holds rules.json (it must sit beside the
+      # binary), and a VERSION file that says what it was built from.
+      - name: Package
+        run: |
+          bin=Tools/pin16-report/.build/release
+          mkdir -p dist/pin16-report
+          cp "$bin/pin16-report" dist/pin16-report/
+          # Its symbols are of no use to the job that runs it, and are a fifth of its size.
+          strip dist/pin16-report/pin16-report
+          cp -R "$bin/OBDCore_OBDCore.resources" dist/pin16-report/
+          printf 'commit %s\nbuilt %s\n' "$GITHUB_SHA" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > dist/pin16-report/VERSION
+          tar -C dist -czf "dist/$PACKAGE" pin16-report
+          ls -l "dist/$PACKAGE"
+          echo "Libraries the tool needs:"
+          ldd dist/pin16-report/pin16-report
+
+      # Unpacked into an empty folder and run from another, on the runner itself and not
+      # in the Swift image, as the scheduled job will run it.
+      - name: Smoke test
+        run: |
+          unpacked=$(mktemp -d)
+          tar -C "$unpacked" -xzf "dist/$PACKAGE"
+          Tools/pin16-report/smoke-test.sh "$unpacked/pin16-report"
+
+      - name: Upload the package
+        uses: actions/upload-artifact@v7
+        with:
+          name: pin16-report-linux-x86_64
+          path: dist/${{ env.PACKAGE }}
+          if-no-files-found: error
+
+      # Only main publishes: a run started by hand on another branch builds and checks
+      # but leaves the release alone. The release is made the first time, and its one
+      # asset is replaced each time after. It is never marked latest, so it does not
+      # stand in for the app's own releases.
+      - name: Publish the release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          notes="The report tool for Linux x86_64, built from ${GITHUB_SHA} on $(date -u +%Y-%m-%d). Unpack it anywhere and run pin16-report/pin16-report --help."
+          if ! gh release view report-tool > /dev/null 2>&1; then
+            gh release create report-tool \
+              --title "Report tool (Linux x86_64)" \
+              --notes "$notes" \
+              --target "$GITHUB_SHA" \
+              --latest=false
+          else
+            gh release edit report-tool --notes "$notes"
+          fi
+          gh release upload report-tool "dist/$PACKAGE" --clobber
