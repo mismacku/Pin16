@@ -10,10 +10,35 @@ public enum ReportPage {
         recording + ".report.html"
     }
 
-    /// The page. `notes` is plain text written about this drive, shown above the
-    /// numbers. `earlier` is the summaries of drives before this one, oldest first, for
+    /// The page. `notes` is plain text written about this drive, shown under the
+    /// headline numbers and above the rest. `earlier` is the summaries of drives before this one, oldest first, for
     /// comparing; it may be empty.
     public static func html(summary: DriveSummary, notes: String? = nil, earlier: [DriveSummary] = []) -> String {
-        "<!DOCTYPE html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><title>\(summary.name)</title></head><body></body></html>\n"
+        let parts: [String?] = [
+            ReportPageSections.tiles(summary),
+            ReportPageSections.notes(notes),
+            ReportPageSections.comparison(summary, earlier: earlier),
+            ReportPageSections.peaks(summary),
+            ReportPageSections.traces(summary),
+            ReportPageSections.pulls(summary),
+            ReportPageSections.trims(summary),
+            ReportPageSections.time(summary),
+            ReportPageSections.switches(summary),
+            ReportPageSections.recording(summary),
+        ]
+        var out = "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n"
+        out += "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n"
+        out += "<meta name=\"color-scheme\" content=\"light dark\">\n"
+        out += "<title>" + ReportPageMarkup.escape(summary.name) + "</title>\n"
+        out += "<style>\n" + ReportPageStyle.css + "\n</style>\n</head>\n<body>\n<main>\n"
+        out += ReportPageSections.header(summary)
+        for part in parts {
+            if let part = part {
+                out += part
+            }
+        }
+        out += "<p class=\"foot\">Made by Pin16 from the recording " + ReportPageMarkup.escape(summary.name) + ".</p>\n"
+        out += "</main>\n</body>\n</html>\n"
+        return out
     }
 }
