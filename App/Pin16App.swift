@@ -15,6 +15,8 @@ struct Pin16App: App {
     @StateObject private var trims = TrimMapStore()
     @StateObject private var fillUps = FillUpStore()
     @StateObject private var lockScreen = LockScreenController()
+    @StateObject private var summaries = SummaryStore()
+    @StateObject private var exportFolder = ExportFolderStore()
 
     init() {
         // The watch link is opened here, not when a view appears: iOS may launch the app
@@ -44,6 +46,8 @@ struct Pin16App: App {
                 .environmentObject(trims)
                 .environmentObject(fillUps)
                 .environmentObject(lockScreen)
+                .environmentObject(summaries)
+                .environmentObject(exportFolder)
                 .onAppear {
                     // Each of these follows the model from here on. They are attached
                     // before anything connects, so none misses the start of a drive.
@@ -55,6 +59,10 @@ struct Pin16App: App {
                     trims.attach(to: model)
                     fillUps.attach(to: drive, settings: settings, model: model)
                     lockScreen.attach(to: model, alarms: alarms)
+                    // The summary is written first and the copy follows it: a summary
+                    // saved beside a recording changes the list the copy watches.
+                    summaries.attach(to: model, recordings: recordings, settings: settings)
+                    exportFolder.attach(to: model, recordings: recordings)
                 }
         }
     }

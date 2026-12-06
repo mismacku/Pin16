@@ -92,6 +92,8 @@ shot DriveGForce 10 -demo -tab drive -screen gforce
 shot DriveInclinometer 10 -demo -tab drive -screen inclinometer
 shot DriveMap 15 -demo -tab drive -screen map
 shot DriveSettings 10 -demo -tab drive -screen settings
+shot SettingsPedal 12 -demo -tab drive -screen settings -settings pedal
+shot SettingsExport 12 -demo -tab drive -screen settings -settings export -sampleexport
 
 # Diagnostics from the Codes tab, and the question Clear codes asks. Nothing is cleared.
 shot CodesReadiness 10 -demo -tab codes -diagnostics readiness
@@ -103,6 +105,7 @@ shot CodesClear 10 -demo -tab codes -clearsheet
 # playback bar, and the recording's own screen.
 shot DashReplay 14 -demo -playback
 shot LogPlayback 16 -demo -playback -mark -tab log
+shot LogSummary 18 -demo -playback -tab log -samplesummary
 
 # The owner's own pages, filled in with a sample layout: as shown, while being arranged,
 # sideways, and the card that adds one.

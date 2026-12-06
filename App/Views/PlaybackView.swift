@@ -28,6 +28,7 @@ struct PlaybackView: View {
     var body: some View {
         List {
             summarySection
+            DriveSummaryCard(recording: recording)
             playSection
             if let loaded = loaded {
                 if let failure = loaded.failure {

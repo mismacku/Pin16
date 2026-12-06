@@ -24,6 +24,10 @@ import Foundation
 ///                    "compare" the first two pulls side by side
 ///     -sampletrims   show a fuel trim map made from the demo's drive
 ///     -samplefillups show a few made-up fill-ups instead of the saved ones
+///     -settings export   with -screen settings: scroll to a section: pedal or export
+///     -sampleexport  show Settings as it is once a folder has been chosen for copies
+///                    of the recordings, without choosing one
+///     -samplesummary show a made-up summary on a recording's page instead of its own
 ///     -fillup        with -screen fillups: open the sheet for a new fill-up
 ///     -diagnostics monitors   with -tab codes: open readiness, freezeframe or monitors
 ///     -clearsheet    with -tab codes: show the question Clear codes asks
@@ -60,6 +64,9 @@ struct LaunchOptions {
     let sampleTrims: Bool
     let sampleFillUps: Bool
     let newFillUp: Bool
+    let sampleExport: Bool
+    let sampleSummary: Bool
+    let settingsSection: String?
     let pull: String?
     let tab: Tab
     let page: Int
@@ -83,6 +90,9 @@ struct LaunchOptions {
         sampleTrims = arguments.contains("-sampletrims")
         sampleFillUps = arguments.contains("-samplefillups")
         newFillUp = arguments.contains("-fillup")
+        sampleExport = arguments.contains("-sampleexport")
+        sampleSummary = arguments.contains("-samplesummary")
+        settingsSection = Self.value(after: "-settings", in: arguments)?.lowercased()
         pull = Self.value(after: "-pull", in: arguments)?.lowercased()
         chart = Self.value(after: "-chart", in: arguments)
         screen = Self.value(after: "-screen", in: arguments).flatMap { DriveScreen(rawValue: $0.lowercased()) }

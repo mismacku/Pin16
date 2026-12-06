@@ -10,6 +10,20 @@ struct SettingsView: View {
     @EnvironmentObject private var model: AppModel
 
     var body: some View {
+        ScrollViewReader { (proxy: ScrollViewProxy) in
+            form
+                .onAppear {
+                    // A launch argument opens Settings at one of its sections, so a
+                    // screenshot can show what is below the first screenful.
+                    guard let anchor = LaunchOptions().settingsSection else { return }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+                        proxy.scrollTo(anchor, anchor: .top)
+                    }
+                }
+        }
+    }
+
+    private var form: some View {
         Form {
             Section {
                 ForEach(GaugeLimits.fields, id: \.self) { (name: String) in
@@ -69,6 +83,7 @@ struct SettingsView: View {
                 PedalRow(label: "Released", stored: settings.pedalReleased, now: model.values["accel_pedal"]) { (reading: Double) in
                     settings.pedalReleased = reading
                 }
+                .id(SettingsAnchor.pedal)
                 PedalRow(label: "On the floor", stored: settings.pedalFloored, now: model.values["accel_pedal"]) { (reading: Double) in
                     settings.pedalFloored = reading
                 }
@@ -96,6 +111,8 @@ struct SettingsView: View {
             } footer: {
                 Text("Saved beside each recording: where the truck went, and how it moved. A recording saves the engine's values about seven times a second, fuel trims and timing two or three times, and the rest every couple of seconds. Reading every block equally saves them all about once a second instead.")
             }
+
+            ExportFolderSection()
 
             Section {
                 Toggle("Connect automatically", isOn: $settings.autoConnect)
@@ -133,6 +150,13 @@ struct SettingsView: View {
         guard let field = field(named: name) else { return "" }
         return ImperialUnits.convert(0, unit: field.unit).unit
     }
+}
+
+/// The sections of Settings a launch argument can open it at (`-settings pedal`). Each is
+/// the `id` of the first row of its section.
+enum SettingsAnchor {
+    static let pedal = "pedal"
+    static let export = "export"
 }
 
 /// One reading's limits: a switch, and while it is on, caution and danger. A pair is
