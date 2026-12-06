@@ -59,7 +59,10 @@ struct SettingsView: View {
             } header: {
                 Text("Vehicle")
             } footer: {
-                Text("Weight is the truck as driven, with driver and fuel. The fuel correction multiplies the fuel worked out from airflow, so the trip figures match the pump: if the pump took 5% more than a trip showed, enter 1.05.")
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Weight is the truck as driven, with driver and fuel.")
+                    FillUpSettingsNote()
+                }
             }
 
             Section {
