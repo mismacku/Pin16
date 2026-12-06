@@ -13,6 +13,10 @@ final class AppSettings: ObservableObject {
     @Published var vehicleWeightPounds: Double { didSet { save(vehicleWeightPounds, "vehicleWeightPounds") } }
     /// Multiplies the fuel worked out from airflow, to match what the pump says.
     @Published var fuelCorrection: Double { didSet { save(fuelCorrection, "fuelCorrection") } }
+    /// What the accelerator pedal's sensor reads with the foot off it, percent.
+    @Published var pedalReleased: Double { didSet { save(pedalReleased, "pedalReleased") } }
+    /// What it reads with the pedal on the floor, percent.
+    @Published var pedalFloored: Double { didSet { save(pedalFloored, "pedalFloored") } }
 
     /// How an alarm makes itself known.
     @Published var alarmSound: Bool { didSet { save(alarmSound, "alarmSound") } }
@@ -49,6 +53,8 @@ final class AppSettings: ObservableObject {
         self.defaults = defaults
         vehicleWeightPounds = defaults.object(forKey: "vehicleWeightPounds") as? Double ?? 4700
         fuelCorrection = defaults.object(forKey: "fuelCorrection") as? Double ?? 1.0
+        pedalReleased = defaults.object(forKey: "pedalReleased") as? Double ?? PedalRange.standard.released
+        pedalFloored = defaults.object(forKey: "pedalFloored") as? Double ?? PedalRange.standard.floored
         alarmSound = defaults.object(forKey: "alarmSound") as? Bool ?? true
         alarmVoice = defaults.object(forKey: "alarmVoice") as? Bool ?? false
         alarmVibration = defaults.object(forKey: "alarmVibration") as? Bool ?? true
@@ -84,7 +90,12 @@ final class AppSettings: ObservableObject {
         limitOverrides = [:]
     }
 
-    private func save(_ value: Any, _ key: String) {
+    /// The pedal's two readings as the pull finder takes them.
+    var pedalRange: PedalRange {
+        PedalRange(released: pedalReleased, floored: pedalFloored)
+    }
+
+        private func save(_ value: Any, _ key: String) {
         defaults.set(value, forKey: key)
     }
 }

@@ -42,12 +42,13 @@ final class DemoDriveTests: XCTestCase {
         let cruise = DemoDrive.values(at: 4)
         XCTAssertEqual(cruise["gear_commanded"], 4)
         XCTAssertEqual(cruise["lockup"], 1)
-        XCTAssertEqual(cruise["accel_pedal"], 14)
+        // The pedal's sensor reads 15.7 released and 73 on the floor: 14% down is 23.7.
+        XCTAssertEqual(cruise["accel_pedal"] ?? 0, 23.72, accuracy: 0.01)
         XCTAssertEqual(cruise["rpm"] ?? 0, 2055, accuracy: 5)
 
         let second = DemoDrive.values(at: 10)
         XCTAssertEqual(second["gear_commanded"], 2)
-        XCTAssertEqual(second["accel_pedal"], 100)
+        XCTAssertEqual(second["accel_pedal"], 73)
         XCTAssertEqual(second["lockup"], 0)
         XCTAssertEqual(second["short_trim_b1"], 0)
 
@@ -57,7 +58,7 @@ final class DemoDriveTests: XCTestCase {
         XCTAssertGreaterThan(third["iat"] ?? 0, 44)
 
         let coast = DemoDrive.values(at: 25)
-        XCTAssertEqual(coast["accel_pedal"], 0)
+        XCTAssertEqual(coast["accel_pedal"], 15.7)
         XCTAssertEqual(coast["gear_commanded"], 5)
 
         // It is a loop: the end meets the start.
@@ -93,7 +94,7 @@ final class DemoDriveTests: XCTestCase {
         let blocks = DemoDrive.blocks(at: 10, rules: rules)
         let decoded = rules.decode(blocks)
         XCTAssertEqual(decoded["gear_commanded"], 2)
-        XCTAssertEqual(decoded["accel_pedal"] ?? 0, 100, accuracy: 1)
+        XCTAssertEqual(decoded["accel_pedal"] ?? 0, 73, accuracy: 0.5)
         XCTAssertEqual(decoded["rpm"] ?? 0, DemoDrive.values(at: 10)["rpm"] ?? 1, accuracy: 30)
         // A block the drive says nothing about is left to the captured pass.
         XCTAssertNil(blocks["21AD"])
@@ -125,7 +126,7 @@ final class DemoDriveTests: XCTestCase {
         let pedal = try XCTUnwrap(series.first { $0.field.name == "accel_pedal" })
         let rpm = try XCTUnwrap(series.first { $0.field.name == "rpm" })
         // The pedal is down from 8.3 s to 16.8 s, and the engine speed is fresh in every row.
-        let down = pedal.points.filter { $0.value >= 85 }
+        let down = pedal.points.filter { PedalRange.standard.travel(at: $0.value) >= 85 }
         XCTAssertEqual(down.first?.elapsed ?? 0, 8.3, accuracy: 0.3)
         XCTAssertEqual(down.last?.elapsed ?? 0, 16.8, accuracy: 0.3)
         XCTAssertGreaterThan(rpm.points.map(\.value).max() ?? 0, 5300)

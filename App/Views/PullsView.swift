@@ -137,7 +137,7 @@ struct PullsView: View {
             VStack(alignment: .leading, spacing: 10) {
                 Label("No pulls yet", systemImage: "flag.checkered")
                     .font(.headline)
-                Text("A pull is the accelerator held at \(Int(PullFinder.pedalThreshold)) percent or more for at least \(String(format: "%.1f", PullFinder.minimumSeconds)) seconds in a recording. Each one gets a report: estimated boost, power and torque, timing, fuel trims, intake air temperature and where it shifted.")
+                Text("A pull is the accelerator held at least \(Int(PullFinder.pedalThreshold)) percent of the way down for at least \(String(format: "%.1f", PullFinder.minimumSeconds)) seconds in a recording. Each one gets a report: estimated boost, power and torque, timing, fuel trims, intake air temperature and where it shifted.")
                     .font(.subheadline)
                     .foregroundStyle(Look.dim)
                 Text("Recordings made from now on read the engine about seven times a second, which is the detail a pull report needs. Older recordings, at one reading a second, still show their pulls, with less detail.")
@@ -186,10 +186,12 @@ struct PullsView: View {
         recording == nil && LaunchOptions().samplePulls
     }
 
-    /// What the list depends on: the recordings shown and the fuel correction.
+    /// What the list depends on: the recordings shown, the fuel correction and what the
+    /// pedal reads released and floored.
     private var loadKey: String {
         let ids: [String] = recording.map { [$0.id] } ?? recordings.recordings.map(\.id)
-        return (usesSamples ? "samples|" : "") + ids.joined(separator: ",") + "|\(settings.fuelCorrection)"
+        return (usesSamples ? "samples|" : "") + ids.joined(separator: ",")
+            + "|\(settings.fuelCorrection)|\(settings.pedalReleased)|\(settings.pedalFloored)"
     }
 
     private func load() async {
@@ -197,7 +199,9 @@ struct PullsView: View {
             await store.loadSamples(rules: model.rules, fuelCorrection: settings.fuelCorrection)
         } else {
             let list: [Recording] = recording.map { [$0] } ?? recordings.recordings
-            await store.load(list, rules: model.rules, fuelCorrection: settings.fuelCorrection)
+            await store.load(
+                list, rules: model.rules, fuelCorrection: settings.fuelCorrection, pedal: settings.pedalRange
+            )
         }
         openAtLaunch()
     }

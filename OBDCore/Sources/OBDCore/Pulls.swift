@@ -133,11 +133,56 @@ public struct PullReport: Codable, Hashable, Sendable {
     }
 }
 
+/// What the accelerator pedal's sensor reads with the pedal released and with it on the
+/// floor, in percent. The sensor does not run from 0 to 100: on this truck it reads about
+/// 15.7 with the foot off, and Toyota's data list allows anything from 52 to 90 on the
+/// floor. So "how far down" is worked out between the two.
+public struct PedalRange: Codable, Hashable, Sendable {
+    public var released: Double
+    public var floored: Double
+
+    public init(released: Double, floored: Double) {
+        self.released = released
+        self.floored = floored
+    }
+
+    /// Used until the truck's own readings are set: its measured reading at rest, and a
+    /// typical one on the floor.
+    public static let standard = PedalRange(released: 15.7, floored: 73)
+
+    /// The two readings are far enough apart to measure travel between.
+    public var isUsable: Bool {
+        released.isFinite && floored.isFinite && floored - released >= 10
+    }
+
+    /// How far down the pedal is at `reading`, in percent of its travel: 0 released, 100
+    /// on the floor. An unusable range falls back to `standard`.
+    public func travel(at reading: Double) -> Double {
+        let range = isUsable ? self : PedalRange.standard
+        return (reading - range.released) / (range.floored - range.released) * 100
+    }
+
+    /// The sensor's reading at a share of the travel: the other way round.
+    public func reading(atTravel percent: Double) -> Double {
+        let range = isUsable ? self : PedalRange.standard
+        return range.released + (range.floored - range.released) * percent / 100
+    }
+}
+
 /// Finds full-throttle pulls in a recording and works out each one's report.
 public enum PullFinder {
 
-    /// Pedal position, percent, at or above which the pedal counts as down.
+    /// Pedal travel, percent, at or above which the pedal counts as down (see
+    /// `PedalRange`: this is a share of the pedal's travel, not the sensor's raw reading).
     public static let pedalThreshold = 85.0
+    /// As the throttle snaps open, air rushing in to fill the manifold passes the airflow
+    /// meter before the engine can use it, and for a row or two the boost, power and
+    /// torque worked out from airflow read far too high (the truck's first log has +8.9
+    /// psi at 890 rpm from a blip of the pedal). So no estimate is taken from a row until
+    /// the throttle has been this many seconds without rising...
+    public static let settleSeconds = 0.5
+    /// ...by more than this many points of its own reading.
+    public static let throttleRise = 5.0
     /// The shortest time the pedal must stay down to count as a pull, seconds.
     public static let minimumSeconds = 1.5
     /// The longest gap in a pull that does not end it, seconds: a row with the pedal read
@@ -166,6 +211,12 @@ public enum PullFinder {
         "gear_commanded", StandardFields.barometer.name, "lambda_b1", "lambda_b2",
     ]
 
+    /// The throttle's reading in one row.
+    struct ThrottleReading: Equatable {
+        var time: TimeInterval
+        var throttle: Double
+    }
+
     /// A pull's rows, by index into the reading, and when the pedal was seen to come up.
     struct Span: Equatable {
         var first: Int
@@ -175,10 +226,15 @@ public enum PullFinder {
 
     /// Every pull in the reading, in time order. `fuelCorrection` is the one in Settings,
     /// which the power estimate uses as the Power screen does.
-    public static func reports(in reading: CaptureReading, rules: Rules, fuelCorrection: Double = 1) -> [PullReport] {
+    public static func reports(
+        in reading: CaptureReading,
+        rules: Rules,
+        fuelCorrection: Double = 1,
+        pedal: PedalRange = .standard
+    ) -> [PullReport] {
         let fields = rules.fields.filter { neededFields.contains($0.name) }
         let used = Rules(fields: fields)
-        let spans = spans(in: reading, rules: used)
+        let spans = spans(in: reading, rules: used, pedal: pedal)
         guard !spans.isEmpty else { return [] }
 
         // One pass forward, carrying each value until it is read again, as the recording
@@ -187,19 +243,34 @@ public enum PullFinder {
         var reports: [PullReport] = []
         var spanIndex = 0
         var rowsOfSpan: [[String: Double]] = []
+        // The throttle in the last few rows before a pull, so that its first rows can be
+        // seen to follow the throttle opening (see `settled`).
+        var recent: [ThrottleReading] = []
+        var leadIn: [ThrottleReading] = []
         for (index, row) in reading.rows.enumerated() {
             for (name, value) in used.decode(row.replies) {
                 carried[name] = value
             }
             guard spanIndex < spans.count else { break }
             let span = spans[spanIndex]
+            if index == span.first {
+                leadIn = recent
+            }
             if index >= span.first && index <= span.last {
                 rowsOfSpan.append(carried)
             }
             if index == span.last {
-                reports.append(report(span: span, values: rowsOfSpan, reading: reading, correction: fuelCorrection))
+                reports.append(report(
+                    span: span, values: rowsOfSpan, reading: reading, correction: fuelCorrection, leadIn: leadIn
+                ))
                 rowsOfSpan = []
                 spanIndex += 1
+            }
+            if let throttle = carried["throttle"] {
+                recent.append(ThrottleReading(time: row.elapsed, throttle: throttle))
+                if recent.count > 8 {
+                    recent.removeFirst()
+                }
             }
         }
         return reports
@@ -225,7 +296,7 @@ public enum PullFinder {
     }
 
     /// Where the pedal was down long enough, with short gaps bridged.
-    static func spans(in reading: CaptureReading, rules: Rules) -> [Span] {
+    static func spans(in reading: CaptureReading, rules: Rules, pedal range: PedalRange = .standard) -> [Span] {
         guard let pedal = rules.fields.first(where: { $0.name == "accel_pedal" }),
               let key = Poll(key: pedal.poll)?.key else { return [] }
         let rows = reading.rows
@@ -248,7 +319,7 @@ public enum PullFinder {
 
         for (index, row) in rows.enumerated() {
             let value = row.replies[key].flatMap { pedal.extract($0) }
-            let isDown = (value ?? 0) >= pedalThreshold
+            let isDown = value.map { range.travel(at: $0) >= pedalThreshold } ?? false
             if let since = upSince, row.elapsed - since > gap {
                 close(end: since)
             }
@@ -269,7 +340,8 @@ public enum PullFinder {
     }
 
     /// The report of one pull from its rows' carried values.
-    static func report(span: Span, values: [[String: Double]], reading: CaptureReading, correction: Double) -> PullReport {
+    static func report(span: Span, values: [[String: Double]], reading: CaptureReading, correction: Double,
+                       leadIn: [ThrottleReading] = []) -> PullReport {
         let rows = reading.rows
         let startTime = rows[span.first].elapsed
         var report = PullReport(start: startTime, duration: max(span.end - startTime, 0))
@@ -287,6 +359,9 @@ public enum PullFinder {
         report.coolantEnd = values.last?["coolant"]
         report.transmissionEnd = values.last?["atf_temp"]
 
+        // No estimate is taken while the throttle is still opening (see `settleSeconds`).
+        let isSettled = settled(values: values, times: times, leadIn: leadIn)
+
         var lastO2: Double?
         for (offset, row) in values.enumerated() {
             let rpm = row["rpm"]
@@ -295,7 +370,7 @@ public enum PullFinder {
                 report.rpmHighest = max(report.rpmHighest ?? rpm, rpm)
             }
 
-            let boost = BoostEstimate.boost(from: row)
+            let boost = isSettled[offset] ? BoostEstimate.boost(from: row) : nil
             if let boost = boost, boost > (report.peakBoost ?? -Double.infinity) {
                 report.peakBoost = boost
                 report.peakBoostRPM = rpm
@@ -303,7 +378,7 @@ public enum PullFinder {
 
             // The same arithmetic as `DriveComputer`, so the numbers agree with the Power
             // screen's.
-            if let rpm = rpm, rpm >= runningRPM,
+            if isSettled[offset], let rpm = rpm, rpm >= runningRPM,
                let grams = FuelEconomy.gramsPerSecond(from: row, correction: correction) {
                 let power = PowerEstimate.engineHorsepower(fuelGramsPerSecond: grams, lambda: FuelEconomy.lambda(from: row))
                 if power > (report.peakPower ?? -Double.infinity) {
@@ -338,6 +413,35 @@ public enum PullFinder {
             ? gearShifts(values: values, times: times)
             : speedShifts(values: values, times: times, rowInterval: rowInterval(of: reading))
         return report
+    }
+
+    /// Whether each row's estimates can be trusted: false while the throttle is still
+    /// opening or has only just opened (see `settleSeconds`). A row is unsettled when the
+    /// throttle reads more than `throttleRise` above its lowest reading in the
+    /// `settleSeconds` before it, or above the row before that where rows are further
+    /// apart. A recording without the throttle has every row settled. `leadIn` is the
+    /// throttle in the rows just before these, which is where a pull's throttle opens.
+    static func settled(values: [[String: Double]], times: [TimeInterval], leadIn: [ThrottleReading] = []) -> [Bool] {
+        let allTimes = leadIn.map(\.time) + times
+        let throttles: [Double?] = leadIn.map { Optional($0.throttle) } + values.map { $0["throttle"] }
+        var out = [Bool](repeating: true, count: values.count)
+        var low = 0
+        for index in leadIn.count..<throttles.count {
+            guard let throttle = throttles[index] else { continue }
+            while low < index, allTimes[index] - allTimes[low] > settleSeconds {
+                low += 1
+            }
+            // One row further back than the window, so rows a second apart are compared
+            // with the row before them.
+            var lowest = throttle
+            for other in max(low - 1, 0)..<index {
+                if let earlier = throttles[other] {
+                    lowest = min(lowest, earlier)
+                }
+            }
+            out[index - leadIn.count] = throttle - lowest <= throttleRise
+        }
+        return out
     }
 
     private static func widen(_ range: PullRange?, _ value: Double?) -> PullRange? {

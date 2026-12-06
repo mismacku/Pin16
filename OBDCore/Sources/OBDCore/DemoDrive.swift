@@ -75,7 +75,8 @@ public enum DemoDrive {
             rpm = ramp(t, gearChanges[index].at, gearChanges[index].at + shiftSeconds, before, rpm)
         }
 
-        // The pedal, and how far towards full throttle the engine is.
+        // The pedal, in percent of its travel, and how far towards full throttle the
+        // engine is.
         let pedal: Double
         switch t {
         case ..<pullStart: pedal = 14
@@ -118,7 +119,8 @@ public enum DemoDrive {
         return [
             "rpm": rpm,
             "speed": mph * 1.609344,
-            "accel_pedal": pedal,
+            // The sensor's own reading, which does not run from 0 to 100.
+            "accel_pedal": PedalRange.standard.reading(atTravel: pedal),
             "throttle": throttle,
             "throttle_rel": throttle - 17.6,
             "load": min(100, manifold / barometer * 78),

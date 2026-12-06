@@ -57,7 +57,7 @@ final class PullStore: ObservableObject {
 
     /// Changes whenever the form of `PullReport` or how it is worked out changes, so a
     /// result cached by an older version is not used.
-    nonisolated private static let formatVersion = 1
+    nonisolated private static let formatVersion = 2
 
     private let cacheFolder: URL?
 
@@ -76,7 +76,7 @@ final class PullStore: ObservableObject {
     }
 
     /// Finds the pulls of `list` (newest first, as `RecordingStore` keeps it).
-    func load(_ list: [Recording], rules: Rules, fuelCorrection: Double) async {
+    func load(_ list: [Recording], rules: Rules, fuelCorrection: Double, pedal: PedalRange) async {
         isLoading = true
         let folder = cacheFolder
         let task = Task.detached(priority: .userInitiated) { () -> (found: [RecordingPulls], failed: [String]) in
@@ -85,7 +85,9 @@ final class PullStore: ObservableObject {
             for recording in list {
                 let source = Source(recording: recording)
                 do {
-                    let reports = try PullStore.reports(of: source, rules: rules, fuelCorrection: fuelCorrection, cacheFolder: folder)
+                    let reports = try PullStore.reports(
+                        of: source, rules: rules, fuelCorrection: fuelCorrection, pedal: pedal, cacheFolder: folder
+                    )
                     if !reports.isEmpty {
                         found.append(PullStore.entry(id: recording.id, name: recording.name, day: recording.day,
                                                      started: source.started, reports: reports))
@@ -117,7 +119,8 @@ final class PullStore: ObservableObject {
                 guard let reading = try? DemoDrive.reading(seconds: DemoDrive.loopSeconds, rules: rules, tune: sample.tune) else {
                     continue
                 }
-                let reports = PullFinder.reports(in: reading, rules: rules, fuelCorrection: fuelCorrection)
+                // The demo's pedal reads as `PedalRange.standard` has it, whatever the truck's is set to.
+                let reports = PullFinder.reports(in: reading, rules: rules, fuelCorrection: fuelCorrection, pedal: .standard)
                 found.append(PullStore.entry(id: "sample/" + sample.name, name: sample.name, day: String(sample.started.prefix(10)),
                                              started: sample.started, reports: reports))
             }
@@ -169,11 +172,11 @@ final class PullStore: ObservableObject {
 
     /// The recording's reports, from the cache when it still fits the file.
     nonisolated private static func reports(of source: Source, rules: Rules, fuelCorrection: Double,
-                                            cacheFolder: URL?) throws -> [PullReport] {
+                                            pedal: PedalRange, cacheFolder: URL?) throws -> [PullReport] {
         let values = try? source.csv.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
         let size = values?.fileSize ?? -1
         let modified = values?.contentModificationDate?.timeIntervalSince1970 ?? 0
-        let key = "\(formatVersion)|\(source.id)|\(size)|\(modified)|\(fuelCorrection)"
+        let key = "\(formatVersion)|\(source.id)|\(size)|\(modified)|\(fuelCorrection)|\(pedal.released)|\(pedal.floored)"
         let file = cacheFolder?.appendingPathComponent(cacheName(for: source.id))
 
         if let file = file, let data = try? Data(contentsOf: file),
@@ -182,7 +185,7 @@ final class PullStore: ObservableObject {
         }
 
         let reading = try CaptureReading.load(csv: source.csv, sidecar: source.sidecar)
-        let reports = PullFinder.reports(in: reading, rules: rules, fuelCorrection: fuelCorrection)
+        let reports = PullFinder.reports(in: reading, rules: rules, fuelCorrection: fuelCorrection, pedal: pedal)
         if let file = file, let folder = cacheFolder,
            let data = try? JSONEncoder().encode(Cached(key: key, reports: reports)) {
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

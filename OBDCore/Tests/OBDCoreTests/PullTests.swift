@@ -343,4 +343,78 @@ final class PullTests: XCTestCase {
         let data = try JSONEncoder().encode([report])
         XCTAssertEqual(try JSONDecoder().decode([PullReport].self, from: data), [report])
     }
+
+    // MARK: The pedal's own range, and peaks that are not spikes
+
+    func testThePedalIsMeasuredBetweenItsReleasedAndFlooredReadings() {
+        let truck = PedalRange(released: 15.7, floored: 73)
+        XCTAssertEqual(truck.travel(at: 15.7), 0, accuracy: 0.001)
+        XCTAssertEqual(truck.travel(at: 73), 100, accuracy: 0.001)
+        XCTAssertEqual(truck.travel(at: 38.8), 40.3, accuracy: 0.1)
+        XCTAssertEqual(truck.reading(atTravel: 85), 64.4, accuracy: 0.05)
+        // Two readings too close to measure between fall back to the usual ones.
+        let unset = PedalRange(released: 15.7, floored: 16)
+        XCTAssertFalse(unset.isUsable)
+        XCTAssertEqual(unset.travel(at: 73), 100, accuracy: 0.001)
+    }
+
+    func testAFlooredPedalThatReadsWellUnderAHundredIsStillAPull() throws {
+        // On the floor this truck's sensor reads 73, not 100.
+        let reading = try csv(rows(seconds: 10, step: 0.15, pedal: { t in t >= 2 && t < 7 ? 73 : 15.7 }))
+        XCTAssertEqual(PullFinder.reports(in: reading, rules: rules).count, 1)
+        // Held at 60 it is three quarters of the way down: not a pull.
+        let part = try csv(rows(seconds: 10, step: 0.15, pedal: { t in t >= 2 && t < 7 ? 60 : 15.7 }))
+        XCTAssertTrue(PullFinder.reports(in: part, rules: rules).isEmpty)
+    }
+
+    func testThePedalsRangeDecidesWhatCountsAsDown() throws {
+        let reading = try csv(rows(seconds: 10, step: 0.15, pedal: { t in t >= 2 && t < 7 ? 70 : 16 }))
+        // Floored reads 73: 70 is 95% of the way down.
+        XCTAssertEqual(PullFinder.reports(in: reading, rules: rules, pedal: PedalRange(released: 15.7, floored: 73)).count, 1)
+        // Floored reads 90: 70 is 73% of the way down.
+        XCTAssertTrue(PullFinder.reports(in: reading, rules: rules, pedal: PedalRange(released: 15.7, floored: 90)).isEmpty)
+    }
+
+    func testARowIsUnsettledWhileTheThrottleIsOpeningAndJustAfter() {
+        let times = stride(from: 0.0, to: 3.0, by: 0.15).map { $0 }
+        // Closed until 0.6 s, open by 0.75 s, held from there.
+        let values: [[String: Double]] = times.map { ["throttle": $0 < 0.6 ? 18 : ($0 < 0.75 ? 50 : 80)] }
+        let settled = PullFinder.settled(values: values, times: times)
+        for (index, time) in times.enumerated() {
+            let expected = time < 0.55 || time > 1.3
+            if time > 0.55 && time < 1.2 {
+                XCTAssertFalse(settled[index], "at \(time) s")
+            } else if expected {
+                XCTAssertTrue(settled[index], "at \(time) s")
+            }
+        }
+        // A throttle that only creeps up is settled throughout.
+        let creeping: [[String: Double]] = times.map { ["throttle": 20 + $0] }
+        XCTAssertTrue(PullFinder.settled(values: creeping, times: times).allSatisfy { $0 })
+        // Rows a second apart are compared with the row before.
+        let coarse: [[String: Double]] = [["throttle": 18], ["throttle": 80], ["throttle": 80], ["throttle": 80]]
+        XCTAssertEqual(PullFinder.settled(values: coarse, times: [0, 1, 2, 3]), [true, false, true, true])
+        // Without the throttle nothing is held back.
+        XCTAssertEqual(PullFinder.settled(values: [[:], [:]], times: [0, 1]), [true, true])
+    }
+
+    func testAPullsPeakBoostIgnoresTheRushOfAirAsTheThrottleOpens() throws {
+        // Airflow leaps for two rows as the pedal goes down at low engine speed, then
+        // settles to what the engine is really using.
+        let made = rows(
+            seconds: 8, step: 0.15, pedal: { t in t >= 1 ? 73 : 15.7 },
+            rpm: { t in t < 1 ? 900 : 900 + (t - 1) * 500 },
+            extra: { t in
+                let rushing = t >= 1 && t < 1.3
+                return [
+                    "maf": rushing ? 60 : 8 + max(t - 1, 0) * 14, "iat": 20, "throttle": t >= 1 ? 80 : 18,
+                    StandardFields.barometer.name: 81,
+                ]
+            }
+        )
+        let report = try XCTUnwrap(PullFinder.reports(in: try csv(made), rules: rules).first)
+        // The peak is where the climb ends, not at the leap near 900 rpm.
+        XCTAssertGreaterThan(report.peakBoostRPM ?? 0, 3500)
+        XCTAssertGreaterThan(report.rpmHighest ?? 0, 4000)
+    }
 }
