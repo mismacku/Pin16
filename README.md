@@ -92,11 +92,18 @@ only the confirmation on the Codes tab can send.
 
 ## Build
 
-GitHub Actions builds every push on a hosted Apple silicon runner with Xcode 27
-(`.github/workflows/build.yml`). Each run tests the library, builds the app with its
-Apple Watch app and its widget extension inside it, and saves Simulator screenshots of both (the watch ones are
+GitHub Actions builds every push on hosted Apple silicon runners with Xcode 27
+(`.github/workflows/build.yml`). Each run tests the library. If the push changed
+anything that goes into the app, it then builds the app with its Apple Watch app and its
+widget extension inside it, and saves Simulator screenshots of both (the watch ones are
 skipped with a notice if the runner has no watchOS Simulator) and an unsigned `.ipa` as
-artifacts.
+artifacts. A push that only touches writing, the report tool or the library's tests
+stops after the tests (`ci/needs-app-build.sh` decides).
+
+Whether the app builds is known in about five minutes. The screenshots, which are most
+of the work, are taken afterwards on three Simulators at once and gathered into one
+artifact, `screenshots`. `ci/screenshots.sh` has the screens in groups for that; run
+with no group named, it takes them all.
 
 A second workflow, `.github/workflows/testflight.yml`, signs the app and uploads it to
 TestFlight, which is how it gets onto a phone. It runs only when started by hand

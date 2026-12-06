@@ -1,6 +1,19 @@
-# Builds and tests on a GitHub-hosted Apple silicon runner with Xcode 27.
+# Builds and tests on GitHub-hosted Apple silicon runners with Xcode 27.
 # Standard runners are free for public repositories; do not switch to an -xlarge label,
 # which is billed even here.
+#
+# The run is in pieces so the answer that matters most comes first and the slow part is
+# shared out:
+#
+#   What changed          a few seconds: does this push touch anything that goes into the app?
+#   OBDCore tests         every push
+#   App build             only if it does: builds the app, the watch app and the widgets
+#   Screenshots (x3)      the app's screens, on three Simulators at once
+#   Screenshots (watch)   the watch app's
+#   Gather                puts every screenshot in one artifact
+#
+# A free account runs five macOS jobs at a time. This uses four at its widest, so do not
+# add a fourth part to the screenshots without taking one away.
 name: build
 
 on:
@@ -9,14 +22,36 @@ on:
   pull_request:
   workflow_dispatch:
 
+# actions: read is for looking up earlier runs and fetching this run's own artifacts.
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  changes:
+    name: What changed
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      app: ${{ steps.decide.outputs.app }}
+    steps:
+      # The whole history, so this commit can be compared with the last one the app was
+      # built at, however far back that is.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Does the app need building?
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ci/needs-app-build.sh >> "$GITHUB_OUTPUT"
+
   core:
     name: OBDCore tests
     runs-on: xcode-27
@@ -34,9 +69,13 @@ jobs:
         run: swift test --package-path OBDCore
 
   app:
-    name: App build and screenshots
+    name: App build
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
     runs-on: xcode-27
-    timeout-minutes: 45
+    timeout-minutes: 30
+    outputs:
+      watch: ${{ steps.watchsim.outputs.udid != '' }}
     steps:
       - uses: actions/checkout@v7
 
@@ -101,15 +140,9 @@ jobs:
           cp -R build/device/Build/Products/Release-iphoneos/Pin16.app build/ipa/Payload/
           (cd build/ipa && zip -qry ../Pin16-unsigned.ipa Payload)
 
-      - name: Screenshots
-        run: >
-          ci/screenshots.sh "${{ steps.sim.outputs.udid }}"
-          build/sim/Build/Products/Debug-iphonesimulator/Pin16.app
-          build/screenshots
-
-      # The watch app on its own, in an Apple Watch Simulator. If the runner has no watchOS
-      # Simulator runtime these steps are skipped with a notice; a failure to build the watch
-      # app still fails the job.
+      # The watch app on its own, for an Apple Watch Simulator. If the runner has no
+      # watchOS Simulator runtime this is skipped with a notice, and so are the watch's
+      # screenshots; a failure to build the watch app still fails the job.
       - name: Pick a watch Simulator
         id: watchsim
         run: |
@@ -130,20 +163,25 @@ jobs:
           -derivedDataPath build/sim
           CODE_SIGNING_ALLOWED=NO
 
-      - name: Watch screenshots
-        if: steps.watchsim.outputs.udid != ''
-        run: >
-          ci/watch-screenshots.sh "${{ steps.watchsim.outputs.udid }}"
-          build/sim/Build/Products/Debug-watchsimulator/Pin16Watch.app
-          build/screenshots
+      # What the screenshot jobs install, built once here. A tar keeps the apps' links
+      # and permissions, which an artifact on its own does not.
+      - name: Pack the Simulator apps
+        run: |
+          mkdir -p build/apps
+          apps="Debug-iphonesimulator/Pin16.app"
+          if [ -d build/sim/Build/Products/Debug-watchsimulator/Pin16Watch.app ]; then
+            apps="$apps Debug-watchsimulator/Pin16Watch.app"
+          fi
+          tar -C build/sim/Build/Products -cf build/apps/simulator-apps.tar $apps
+          ls -lh build/apps
 
-      - name: Upload screenshots
-        if: always()
+      - name: Upload the Simulator apps
         uses: actions/upload-artifact@v7
         with:
-          name: screenshots
-          path: build/screenshots
-          if-no-files-found: ignore
+          name: simulator-apps
+          path: build/apps/simulator-apps.tar
+          if-no-files-found: error
+          retention-days: 1
 
       - name: Upload the unsigned app
         uses: actions/upload-artifact@v7
@@ -152,10 +190,149 @@ jobs:
           path: build/Pin16-unsigned.ipa
           if-no-files-found: error
 
+      # Not when the run was cancelled: nobody will read them, and the upload holds the
+      # next run back.
       - name: Upload build logs
-        if: always()
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
           name: build-logs
           path: build/logs
           if-no-files-found: ignore
+
+  # The app's screens, in three parts of about the same length (see the groups in
+  # ci/screenshots.sh). Each part boots its own Simulator, which takes about three
+  # minutes before the first screen, so more parts than this gain little.
+  screenshots:
+    name: Screenshots (${{ matrix.name }})
+    needs: app
+    runs-on: xcode-27
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: 1
+            name: dash, data and codes
+            groups: basics codes
+          - part: 2
+            name: recording, playback and pages
+            groups: recording pages
+          - part: 3
+            name: drive and settings
+            groups: drive
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Fetch the Simulator apps
+        run: |
+          command -v gh >/dev/null || brew install gh
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name simulator-apps --dir build/apps
+          mkdir -p build/products
+          tar -C build/products -xf build/apps/simulator-apps.tar
+
+      - name: Pick a Simulator
+        id: sim
+        run: echo "udid=$(ci/pick-simulator.sh)" >> "$GITHUB_OUTPUT"
+
+      - name: Screenshots
+        run: >
+          ci/screenshots.sh "${{ steps.sim.outputs.udid }}"
+          build/products/Debug-iphonesimulator/Pin16.app
+          build/screenshots
+          ${{ matrix.groups }}
+
+      # After a failure too, since the screens saved before it show what went wrong. Not
+      # after a cancel.
+      - name: Upload this part
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: screenshots-part-${{ matrix.part }}
+          path: build/screenshots
+          if-no-files-found: ignore
+          retention-days: 1
+
+  watch-screenshots:
+    name: Screenshots (watch)
+    needs: app
+    if: needs.app.outputs.watch == 'true'
+    runs-on: xcode-27
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Fetch the Simulator apps
+        run: |
+          command -v gh >/dev/null || brew install gh
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name simulator-apps --dir build/apps
+          mkdir -p build/products
+          tar -C build/products -xf build/apps/simulator-apps.tar
+
+      - name: Pick a watch Simulator
+        id: watchsim
+        run: |
+          udid=$(ci/pick-watch-simulator.sh)
+          if [ -z "$udid" ]; then
+            echo "::notice::No watchOS Simulator runtime on this runner: no watch screenshots this time."
+          fi
+          echo "udid=$udid" >> "$GITHUB_OUTPUT"
+
+      - name: Watch screenshots
+        if: steps.watchsim.outputs.udid != ''
+        run: >
+          ci/watch-screenshots.sh "${{ steps.watchsim.outputs.udid }}"
+          build/products/Debug-watchsimulator/Pin16Watch.app
+          build/screenshots
+
+      - name: Upload this part
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: screenshots-part-watch
+          path: build/screenshots
+          if-no-files-found: ignore
+          retention-days: 1
+
+  # One artifact, "screenshots", with every screen in it, as there was before the
+  # screenshots were taken in parts. This is also the job that says the app at this
+  # commit was built and photographed: ci/needs-app-build.sh looks for its success, so
+  # it fails if any part did.
+  gather:
+    name: Gather the screenshots
+    needs: [app, screenshots, watch-screenshots]
+    if: ${{ !cancelled() && needs.app.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Fetch every part
+        run: |
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --pattern 'screenshots-part-*' --dir parts || true
+          mkdir -p screenshots
+          if [ -d parts ]; then
+            find parts -name '*.png' -exec mv {} screenshots/ \;
+          fi
+          echo "Screenshots: $(ls screenshots | wc -l)"
+          ls screenshots
+
+      - name: Upload screenshots
+        uses: actions/upload-artifact@v7
+        with:
+          name: screenshots
+          path: screenshots
+          if-no-files-found: ignore
+
+      - name: Every part finished
+        env:
+          PHONE: ${{ needs.screenshots.result }}
+          WATCH: ${{ needs.watch-screenshots.result }}
+        run: |
+          echo "Phone screenshots: $PHONE. Watch screenshots: $WATCH."
+          [ "$PHONE" = "success" ]
+          [ "$WATCH" = "success" ] || [ "$WATCH" = "skipped" ]

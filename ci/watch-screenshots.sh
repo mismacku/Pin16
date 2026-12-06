@@ -12,6 +12,27 @@ bundle="com.mismacku.pin16.watchkitapp"
 
 mkdir -p "$out"
 
+# A cancelled run should stop now, not when the wait in hand is over (see
+# ci/screenshots.sh).
+napping=""
+stop() {
+    trap - INT TERM
+    if [ -n "$napping" ]; then
+        kill "$napping" 2>/dev/null || true
+    fi
+    echo "Stopped before the screenshots were finished." >&2
+    exit 130
+}
+trap stop INT TERM
+
+# pause <seconds>
+pause() {
+    sleep "$1" &
+    napping=$!
+    wait "$napping" || true
+    napping=""
+}
+
 xcrun simctl boot "$udid" 2>/dev/null || true
 xcrun simctl bootstatus "$udid" -b
 # Not every Simulator takes a status bar override; the shots are fine without it.
@@ -25,7 +46,7 @@ shot() {
     shift 2
     xcrun simctl terminate "$udid" "$bundle" >/dev/null 2>&1 || true
     xcrun simctl launch "$udid" "$bundle" "$@"
-    sleep "$wait"
+    pause "$wait"
     xcrun simctl io "$udid" screenshot "$out/$name.png"
 }
 
