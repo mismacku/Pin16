@@ -61,6 +61,16 @@ only the confirmation on the Codes tab can send.
   beside each recording as `.gps.csv` and `.motion.csv`. Open a recording to see it drawn
   across the drive and to play it back on every screen, as if the truck were driving it
   again. The raw traffic with the adapter is here too.
+* **Drive summary**: when a recording ends, its fixed numbers are worked out and saved
+  beside it as `.summary.json`, and shown at the top of the recording's page: distance,
+  estimated mpg, time moving, top speed, the highest of each value worth watching with
+  anything past a limit marked, and a line where there is something to say (fuel trims
+  out of range, pulls, slow reading, the speedometer against GPS). A summary is in the
+  units the screen shows and holds no coordinates.
+* **Copies**: in Settings, choose a folder once and each finished recording is copied
+  there with its side files. Choose a folder in iCloud Drive and the recordings reach
+  your other devices by themselves. Nothing in the folder is ever deleted, and files the
+  app did not put there are left alone.
 * **Mark**: while recording, a Mark button on the Dash notes the moment, for something
   felt or heard. Marks are kept beside the recording as `.marks.csv`, drawn on its
   graphs, and can be jumped to during playback.
@@ -116,11 +126,28 @@ Building it needs the watchOS platform in Xcode (`xcodebuild -downloadPlatform w
 
 The second command needs [XcodeGen](https://github.com/yonaskolb/XcodeGen).
 
+## Reports on a computer
+
+`Tools/pin16-report` is a command-line program that reads recordings with the same code
+the app uses. Pointed at the folder the app copies to, it lists the recordings that still
+need a report (`scan`), makes a recording's summary (`summary`), writes its report page
+(`page`: one HTML file beside the recording, with no script and nothing fetched, so it
+opens in the Files app), and prints each change of a block's raw reply (`changes`), which
+is how a signal nothing has named yet gets found. `Tools/pin16-report/README.md` has
+each command with an example.
+
+The `report-tool` workflow builds it for Linux x86_64 on every push that touches it and
+publishes the package as the one asset of a release tagged `report-tool`, so it can be
+downloaded and run with nothing installed.
+
 ## Layout
 
 ```
 OBDCore/    Swift package: adapter session, parsing, decode rules, the allowlist of requests
 App/        the SwiftUI app and the Bluetooth link
 Watch/      the watch app: a remote control for a recording
+Widgets/    the Lock Screen and Dynamic Island view of a recording
+Shared/     what the app and the widgets both use
+Tools/      pin16-report, the command-line program for reports
 ci/         scripts the workflow runs
 ```

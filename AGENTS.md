@@ -75,6 +75,24 @@ does. The extension never talks to the adapter.
 Never add an intent, a widget button or a Shortcuts action that connects or disconnects,
 reads or clears codes, or sends anything toward the truck.
 
+## Recordings, summaries and reports
+
+A drive's summary, the report tool (`Tools/pin16-report`) and the report page work only
+on files already recorded. None of them talks to the adapter, and the tool has no way
+to: it has no Bluetooth link, and opens no session. Keep it so.
+
+The app copies finished recordings to a folder the owner chooses. In that folder it
+writes only the recordings' own files, under a folder per day. It never deletes anything
+there but its own half-written copy, and never touches a file it did not write: the
+owner's reports and notes live in the same folder.
+
+Real recordings never go in this repository: not a file, not a line, not a figure copied
+into a test. A GPS track starts where the owner lives. Tests use `DemoDrive` and made-up
+rows, and a summary or a report page holds no coordinates.
+
+Bits that change are listed by where they are (block, byte, bit), unnamed. Giving one a
+name is a change to the decode rules, which is the next section.
+
 ## The decode rules
 
 `OBDCore/Sources/OBDCore/Resources/rules.json` is a copy of a file the owner keeps
