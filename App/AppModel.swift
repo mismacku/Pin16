@@ -43,6 +43,8 @@ final class AppModel: ObservableObject {
         let started: Date
         let blocks: Int
         var rows: Int
+        /// Moments the driver has marked so far (see `mark`).
+        var marks = 0
         /// The capture's CSV. Files that go with it (a GPS track, say) sit beside it,
         /// named `<name>.<what>.csv`.
         let csv: URL
@@ -77,6 +79,8 @@ final class AppModel: ObservableObject {
     private var failedReads = 0
     /// The file the recording under way is written to.
     private var capture: CaptureWriter?
+    /// The marks made in the recording under way, in their own file beside it.
+    private var markWriter: MarkWriter?
     /// The app is out of sight: behind another app, or the phone is locked.
     private var isInBackground = false
     /// Set when the owner disconnects from the truck by hand, so the app does not go
@@ -438,11 +442,35 @@ final class AppModel: ObservableObject {
         )
     }
 
+    /// Marks a moment in the recording under way: something felt or heard that is worth
+    /// finding again. It goes in `<name>.marks.csv` beside the capture, which itself is
+    /// left as it is. `time` is when the button was pressed, which for a tap on the
+    /// watch is a little before it arrives here; a time outside the recording so far is
+    /// taken as now. False if nothing is being recorded or the mark could not be written.
+    @discardableResult
+    func mark(at time: Date = Date(), source: DriveMark.Source) -> Bool {
+        guard let capture = capture, recording != nil else { return false }
+        let now = Date()
+        let moment = (time >= capture.started && time <= now) ? time : now
+        let writer = markWriter ?? MarkWriter(beside: capture.csvURL, started: capture.started)
+        markWriter = writer
+        do {
+            try writer.write(at: moment, source: source)
+        } catch {
+            recordingProblem = "A mark could not be saved: \(error.localizedDescription)"
+            return false
+        }
+        recording?.marks = writer.marks.count
+        return true
+    }
+
     /// Ends the recording. `problem` is what stopped it, if not the owner.
     func stopRecording(problem: String? = nil) {
         guard let writer = capture else { return }
         capture = nil
         recording = nil
+        markWriter?.close()
+        markWriter = nil
         do {
             try writer.finish(error: problem)
             if let problem = problem {

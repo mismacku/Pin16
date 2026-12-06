@@ -3,7 +3,8 @@ import PackageDescription
 
 let package = Package(
     name: "OBDCore",
-    platforms: [.iOS(.v17), .macOS(.v13)],
+    // watchOS for the watch app, which uses only the messages it exchanges with the phone.
+    platforms: [.iOS(.v17), .macOS(.v13), .watchOS(.v10)],
     products: [
         .library(name: "OBDCore", targets: ["OBDCore"]),
     ],
