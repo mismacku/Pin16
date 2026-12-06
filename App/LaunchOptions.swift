@@ -28,6 +28,9 @@ import Foundation
 ///     -sampleexport  show Settings as it is once a folder has been chosen for copies
 ///                    of the recordings, without choosing one
 ///     -samplesummary show a made-up summary on a recording's page instead of its own
+///     -beacon        write an empty file in the app's temporary folder once the screen
+///                    has something to show, so the script can stop waiting (see
+///                    `LaunchBeacon`)
 ///     -fillup        with -screen fillups: open the sheet for a new fill-up
 ///     -diagnostics monitors   with -tab codes: open readiness, freezeframe or monitors
 ///     -clearsheet    with -tab codes: show the question Clear codes asks
@@ -66,6 +69,7 @@ struct LaunchOptions {
     let newFillUp: Bool
     let sampleExport: Bool
     let sampleSummary: Bool
+    let beacon: Bool
     let settingsSection: String?
     let pull: String?
     let tab: Tab
@@ -92,6 +96,7 @@ struct LaunchOptions {
         newFillUp = arguments.contains("-fillup")
         sampleExport = arguments.contains("-sampleexport")
         sampleSummary = arguments.contains("-samplesummary")
+        beacon = arguments.contains("-beacon")
         settingsSection = Self.value(after: "-settings", in: arguments)?.lowercased()
         pull = Self.value(after: "-pull", in: arguments)?.lowercased()
         chart = Self.value(after: "-chart", in: arguments)

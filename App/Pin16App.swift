@@ -17,6 +17,7 @@ struct Pin16App: App {
     @StateObject private var lockScreen = LockScreenController()
     @StateObject private var summaries = SummaryStore()
     @StateObject private var exportFolder = ExportFolderStore()
+    @StateObject private var beacon = LaunchBeacon()
 
     init() {
         // The watch link is opened here, not when a view appears: iOS may launch the app
@@ -63,6 +64,7 @@ struct Pin16App: App {
                     // saved beside a recording changes the list the copy watches.
                     summaries.attach(to: model, recordings: recordings, settings: settings)
                     exportFolder.attach(to: model, recordings: recordings, summaries: summaries)
+                    beacon.attach(to: model)
                 }
         }
     }
