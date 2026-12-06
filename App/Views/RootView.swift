@@ -8,6 +8,7 @@ struct RootView: View {
     @EnvironmentObject private var settings: AppSettings
     @EnvironmentObject private var drive: DriveComputer
     @EnvironmentObject private var playback: PlaybackController
+    @EnvironmentObject private var trims: TrimMapStore
     @Environment(\.scenePhase) private var scenePhase
     @State private var tab: LaunchOptions.Tab
     /// The Dash tab's page: 0 is the Dash, 1 the first custom page.
@@ -82,6 +83,7 @@ struct RootView: View {
             if phase == .background {
                 // The Trip is otherwise saved every few seconds; do not lose the last ones.
                 drive.save()
+                trims.saveIfChanged()
             }
             // Opened, or brought back to the front: go back to the adapter used last.
             // Not over a recording being played back, and not in a demo launch.
