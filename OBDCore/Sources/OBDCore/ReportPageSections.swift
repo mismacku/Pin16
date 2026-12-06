@@ -274,13 +274,25 @@ enum ReportPageSections {
     static func switches(_ summary: DriveSummary) -> String? {
         guard !summary.switches.isEmpty else { return nil }
         var out = "<p class=\"dim small\">These are unnamed bits that changed during the drive, listed so new signals can be found. Naming one is a job for the rules file.</p>\n"
-        for bit in summary.switches {
-            out += "<div class=\"item\">\n<div class=\"place\">" + M.escape(F.place(of: bit)) + "</div>\n<dl>\n"
-            out += row("At the start", bit.onAtStart ? "On" : "Off")
-            out += row("Changed", M.count(bit.changes, "time", "times") + ", first at " + F.moment(bit.firstChangeAt))
-            out += row("On for", F.duration(bit.secondsOn) + " (" + F.share(bit.secondsOn, of: summary.seconds) + ")")
-            out += row("Read", M.count(bit.reads, "time", "times"))
-            out += "</dl>\n</div>\n"
+        // A drive can list dozens of bits, so each gets one line of a table, under the
+        // block it belongs to, and what is the same for a whole block is said once.
+        var blocks: [String] = []
+        for bit in summary.switches where !blocks.contains(bit.block) {
+            blocks.append(bit.block)
+        }
+        for block in blocks {
+            let bits = summary.switches.filter { (bit: DriveSummary.SwitchBit) -> Bool in bit.block == block }
+            let reads = bits.first?.reads ?? 0
+            out += "<h3><span class=\"place\">" + M.escape(block) + "</span> <span class=\"dim small\">read "
+            out += M.count(reads, "time", "times") + "</span></h3>\n"
+            out += "<table class=\"bits\">\n<thead><tr><th>Byte, bit</th><th>Starts</th><th>Changes</th><th>On for</th></tr></thead>\n<tbody>\n"
+            for bit in bits {
+                out += "<tr><td class=\"place\">" + "\(bit.byte), " + String(format: "0x%02X", bit.mask) + "</td>"
+                out += "<td>" + (bit.onAtStart ? "on" : "off") + "</td>"
+                out += "<td>" + "\(bit.changes), first " + F.moment(bit.firstChangeAt) + "</td>"
+                out += "<td>" + F.duration(bit.secondsOn) + " (" + F.share(bit.secondsOn, of: summary.seconds) + ")</td></tr>\n"
+            }
+            out += "</tbody>\n</table>\n"
         }
         return section("Switches", id: "switches", out)
     }
@@ -315,13 +327,35 @@ enum ReportPageSections {
         out += "</dl>\n"
         if let timing = summary.timing, !timing.slowStretches.isEmpty {
             out += "<h3>Slow stretches</h3>\n"
-            for stretch in timing.slowStretches {
+            for stretch in joined(timing.slowStretches) {
                 out += "<div class=\"item\"><div class=\"head\"><span class=\"name\">At " + F.moment(stretch.from)
                 out += " for " + F.duration(stretch.seconds) + "</span><span>" + M.number(stretch.readsPerSecond, decimals: 1)
                 out += " reads a second</span></div>\n<div class=\"dim small\">" + whose(stretch) + "</div></div>\n"
             }
         }
         return section("How it was recorded", id: "recorded", out)
+    }
+
+    /// Slow stretches that follow one another without a gap, as one stretch each: the
+    /// recording keeps its timing half a minute at a time, and five slow minutes read
+    /// better as one line than as ten.
+    static func joined(_ stretches: [DriveSummary.SlowStretch]) -> [DriveSummary.SlowStretch] {
+        var out: [DriveSummary.SlowStretch] = []
+        for stretch in stretches {
+            guard var last = out.last, abs(last.from + last.seconds - stretch.from) < 1 else {
+                out.append(stretch)
+                continue
+            }
+            let seconds = last.seconds + stretch.seconds
+            let reads = last.readsPerSecond * last.seconds + stretch.readsPerSecond * stretch.seconds
+            last.readsPerSecond = seconds > 0 ? reads / seconds : 0
+            last.seconds = seconds
+            last.adapterSeconds += stretch.adapterSeconds
+            last.appSeconds += stretch.appSeconds
+            last.pausedSeconds += stretch.pausedSeconds
+            out[out.count - 1] = last
+        }
+        return out
     }
 
     /// Whose time a slow stretch was, the largest part first.

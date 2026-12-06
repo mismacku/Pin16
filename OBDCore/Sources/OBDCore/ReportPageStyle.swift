@@ -104,6 +104,10 @@ enum ReportPageStyle {
     .gears .g{font-weight:600}
     .gears .t{text-align:right}
     .place{font-family:ui-monospace,Menlo,monospace;font-size:16px;font-weight:600}
+    table.bits{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums;margin:0 0 14px}
+    table.bits th{text-align:left;font-weight:500;font-size:12px;opacity:.7;padding:2px 6px 4px 0}
+    table.bits td{padding:5px 6px 5px 0;border-top:1px solid var(--line);white-space:nowrap}
+    table.bits td.place{font-size:14px}
     .foot{color:var(--dim);font-size:15px;text-align:center;margin-top:20px}
     @media (min-width:700px){main{padding-top:40px}.tiles{grid-template-columns:repeat(4,1fr)}}
     """

@@ -41,7 +41,9 @@ final class ReportPageTests: XCTestCase {
             DriveSummaryFormat.value(6.8, unit: "psi"),
             DriveSummaryFormat.moment(742.6),
             DriveSummaryFormat.percent(11.7),
-            DriveSummaryFormat.place(of: summary.switches[0]),
+            // The switches are a table under each block: the block once, then byte and bit.
+            "<span class=\"place\">2125</span>",
+            "<td class=\"place\">2, 0x01</td>",
             DriveSummaryFormat.place(of: summary.trimsOutOfRange[0]),
             DriveSummaryFormat.speedCheck(summary.speedOverGPS),
             "302 hp",
@@ -204,5 +206,18 @@ final class ReportPageTests: XCTestCase {
 
     func testFileName() {
         XCTAssertEqual(ReportPage.fileName(for: "drive-0815"), "drive-0815.report.html")
+    }
+
+    func testSlowStretchesThatFollowOneAnotherAreShownAsOne() {
+        func half(_ from: Double, reads: Double) -> DriveSummary.SlowStretch {
+            DriveSummary.SlowStretch(from: from, seconds: 30, readsPerSecond: reads,
+                                     adapterSeconds: 29, appSeconds: 1, pausedSeconds: 0)
+        }
+        let joined = ReportPageSections.joined([half(30, reads: 6), half(60, reads: 8), half(180, reads: 5)])
+        XCTAssertEqual(joined.map(\.from), [30, 180])
+        XCTAssertEqual(joined.map(\.seconds), [60, 30])
+        XCTAssertEqual(joined[0].readsPerSecond, 7, accuracy: 0.001)
+        XCTAssertEqual(joined[0].adapterSeconds, 58)
+        XCTAssertEqual(ReportPageSections.joined([]), [])
     }
 }
