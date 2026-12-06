@@ -95,26 +95,29 @@ struct LogView: View {
     @ViewBuilder
     private var recordControl: some View {
         if let recording = model.recording {
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(recording.name)
-                        .font(.headline)
+            // The name and the clock on one line, the buttons on the next: side by side
+            // there is not room for both without cutting the words short.
+            VStack(alignment: .leading, spacing: 10) {
+                Text(recording.name)
+                    .font(.headline)
+                    .lineLimit(1)
+                HStack(spacing: 10) {
+                    RecordingMark(started: recording.started)
+                    Text("\(recording.rows) rows, \(recording.blocks) blocks")
+                        .font(.footnote)
+                        .foregroundStyle(Color.secondary)
+                        .monospacedDigit()
                         .lineLimit(1)
-                    HStack(spacing: 10) {
-                        RecordingMark(started: recording.started)
-                        Text("\(recording.rows) rows, \(recording.blocks) blocks")
-                            .font(.footnote)
-                            .foregroundStyle(Color.secondary)
-                            .monospacedDigit()
+                }
+                HStack(spacing: 12) {
+                    MarkButton(size: .row)
+                    Spacer(minLength: 0)
+                    Button("Stop") {
+                        model.stopRecording()
                     }
+                    .buttonStyle(.borderedProminent)
+                    .tint(Color.red)
                 }
-                Spacer(minLength: 0)
-                MarkButton(size: .row)
-                Button("Stop") {
-                    model.stopRecording()
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(Color.red)
             }
             if let problem = model.recordingProblem {
                 // A mark that could not be saved says so here while the recording goes on.
