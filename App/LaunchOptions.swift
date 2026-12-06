@@ -20,6 +20,8 @@ import Foundation
 ///     -clearsheet    with -tab codes: show the question Clear codes asks
 ///     -playback      with -demo: record the demo for a few seconds, then play that
 ///                    recording back and open it on the Log tab
+///     -mark          with -record or -playback: mark two moments in the recording, one
+///                    as from the phone and one as from the watch
 ///
 /// None of them changes what the app can send, and none clears codes: `-clearsheet` only
 /// shows the question. The demo adapter has no radio behind it, and a real link still
@@ -43,6 +45,7 @@ struct LaunchOptions {
     let recordSheet: Bool
     let clearSheet: Bool
     let playback: Bool
+    let mark: Bool
     let tab: Tab
     let page: Int
     let chart: String?
@@ -59,6 +62,7 @@ struct LaunchOptions {
         recordSheet = arguments.contains("-recordsheet")
         clearSheet = arguments.contains("-clearsheet")
         playback = arguments.contains("-playback")
+        mark = arguments.contains("-mark")
         chart = Self.value(after: "-chart", in: arguments)
         screen = Self.value(after: "-screen", in: arguments).flatMap { DriveScreen(rawValue: $0.lowercased()) }
         diagnostics = Self.value(after: "-diagnostics", in: arguments)

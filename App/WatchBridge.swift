@@ -29,6 +29,8 @@ final class WatchBridge: NSObject, ObservableObject, WCSessionDelegate {
     private var watching: AnyCancellable?
     /// What the watch was last told without asking, so it is told again only on a change.
     private var told: WatchDesk.Phone?
+    /// The watch's marks written so far, to tell a second copy of one from a new one.
+    private var marksTaken = WatchMarkLedger()
 
     /// Follows `model`, and opens the link to the watch if this phone can have one. Call
     /// it once, before any view exists: iOS may launch the app out of sight just to hand
@@ -97,9 +99,14 @@ final class WatchBridge: NSObject, ObservableObject, WCSessionDelegate {
             model.stopRecording()
             recordings.refresh()
         case .mark(let time):
-            // A mark the watch kept while the phone was out of reach comes with its own
-            // time; the model decides what a time outside the recording means.
-            if !model.mark(at: time, source: .watch) {
+            // The same tap can arrive twice, and one kept on the watch while the phone
+            // was out of reach can arrive during a later recording. Neither is written,
+            // and neither is a problem to show.
+            guard let started = model.recording?.started,
+                  marksTaken.shouldTake(at: time, recordingStarted: started) else { break }
+            if model.mark(at: time, source: .watch) {
+                marksTaken.took(at: time)
+            } else {
                 problem = WatchDesk.markProblem(stillRecording: model.recording != nil, reason: model.recordingProblem)
             }
         }

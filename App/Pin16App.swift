@@ -2,15 +2,28 @@ import SwiftUI
 
 @main
 struct Pin16App: App {
-    @StateObject private var model = AppModel(sampleDrive: LaunchOptions().sampleDrive)
+    @StateObject private var model: AppModel
+    @StateObject private var recordings: RecordingStore
+    @StateObject private var watch: WatchBridge
     @StateObject private var pages = PageStore(sample: LaunchOptions().samplePages)
-    @StateObject private var recordings = RecordingStore()
     @StateObject private var settings = AppSettings()
     @StateObject private var history = HistoryStore()
     @StateObject private var alarms = AlarmCenter()
     @StateObject private var drive = DriveComputer()
     @StateObject private var sensors = SensorHub()
     @StateObject private var playback = PlaybackController()
+
+    init() {
+        // The watch link is opened here, not when a view appears: iOS may launch the app
+        // out of sight just to hand it a message from the watch, and no view appears then.
+        let model = AppModel(sampleDrive: LaunchOptions().sampleDrive)
+        let recordings = RecordingStore()
+        let watch = WatchBridge()
+        watch.attach(to: model, recordings: recordings)
+        _model = StateObject(wrappedValue: model)
+        _recordings = StateObject(wrappedValue: recordings)
+        _watch = StateObject(wrappedValue: watch)
+    }
 
     var body: some Scene {
         WindowGroup {
@@ -24,6 +37,7 @@ struct Pin16App: App {
                 .environmentObject(drive)
                 .environmentObject(sensors)
                 .environmentObject(playback)
+                .environmentObject(watch)
                 .onAppear {
                     // Each of these follows the model from here on. They are attached
                     // before anything connects, so none misses the start of a drive.

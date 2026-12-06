@@ -87,4 +87,39 @@ final class WatchDeskTests: XCTestCase {
             XCTAssertLessThanOrEqual(text.count, 50, text)
         }
     }
+
+    // MARK: Which marks are taken
+
+    func testTheSameTapSentTwiceIsTakenOnce() {
+        let started = Date(timeIntervalSince1970: 1_796_500_000)
+        let tap = started.addingTimeInterval(12.25)
+        var ledger = WatchMarkLedger()
+        XCTAssertTrue(ledger.shouldTake(at: tap, recordingStarted: started))
+        // Not remembered until it has been written: a mark that failed may be sent again.
+        XCTAssertTrue(ledger.shouldTake(at: tap, recordingStarted: started))
+        ledger.took(at: tap)
+        XCTAssertFalse(ledger.shouldTake(at: tap, recordingStarted: started))
+        XCTAssertTrue(ledger.shouldTake(at: tap.addingTimeInterval(0.001), recordingStarted: started))
+    }
+
+    func testATapFromBeforeTheRecordingIsLeftOut() {
+        let started = Date(timeIntervalSince1970: 1_796_500_000)
+        let ledger = WatchMarkLedger()
+        // Kept on the watch from an earlier drive, and delivered during this one.
+        XCTAssertFalse(ledger.shouldTake(at: started.addingTimeInterval(-600), recordingStarted: started))
+        // A watch a little behind the phone still counts.
+        XCTAssertTrue(ledger.shouldTake(at: started.addingTimeInterval(-2), recordingStarted: started))
+        XCTAssertTrue(ledger.shouldTake(at: started, recordingStarted: started))
+    }
+
+    func testOnlyTheLatestMarksAreRemembered() {
+        let started = Date(timeIntervalSince1970: 1_796_500_000)
+        var ledger = WatchMarkLedger()
+        for second in 0..<300 {
+            ledger.took(at: started.addingTimeInterval(Double(second)))
+        }
+        XCTAssertFalse(ledger.shouldTake(at: started.addingTimeInterval(299), recordingStarted: started))
+        XCTAssertFalse(ledger.shouldTake(at: started.addingTimeInterval(100), recordingStarted: started))
+        XCTAssertTrue(ledger.shouldTake(at: started.addingTimeInterval(50), recordingStarted: started))
+    }
 }

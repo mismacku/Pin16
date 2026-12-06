@@ -95,3 +95,37 @@ public enum WatchDesk {
         return reason ?? markNotSaved
     }
 }
+
+/// Which of the watch's marks the phone takes.
+///
+/// The watch sends a mark a second time when it cannot tell whether the first copy
+/// arrived, and a mark it kept while the phone was out of reach can turn up long after
+/// the tap. Both carry the time of the tap, which is what tells them apart here.
+public struct WatchMarkLedger: Sendable {
+
+    /// How far before a recording's start a tap may be timed and still belong to it,
+    /// for the small difference between the two clocks.
+    public static let leeway: TimeInterval = 5
+
+    private var taken: [Date] = []
+    private static let remembered = 200
+
+    public init() {}
+
+    /// Whether the mark tapped at `time` should be written into the recording that
+    /// started at `recordingStarted`. No for one already taken (the same tap, sent
+    /// twice), and no for one made before this recording began: it belongs to a drive
+    /// that is over, and would only be a false mark in this one.
+    public func shouldTake(at time: Date, recordingStarted: Date) -> Bool {
+        if taken.contains(time) { return false }
+        return time >= recordingStarted.addingTimeInterval(-Self.leeway)
+    }
+
+    /// Remembers a mark that was written, so that a second copy of it is not.
+    public mutating func took(at time: Date) {
+        taken.append(time)
+        if taken.count > Self.remembered {
+            taken.removeFirst(taken.count - Self.remembered)
+        }
+    }
+}

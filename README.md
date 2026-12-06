@@ -45,6 +45,12 @@ only the confirmation on the Codes tab can send.
   beside each recording as `.gps.csv` and `.motion.csv`. Open a recording to see it drawn
   across the drive and to play it back on every screen, as if the truck were driving it
   again. The raw traffic with the adapter is here too.
+* **Mark**: while recording, a Mark button on the Dash notes the moment, for something
+  felt or heard. Marks are kept beside the recording as `.marks.csv`, drawn on its
+  graphs, and can be jumped to during playback.
+* **Apple Watch**: a small watch app is a remote control for the recording: Record, Stop
+  and a large Mark button (or a double tap of the fingers on watches that have it). It
+  talks only to the phone app, never to the adapter.
 
 ## Using it
 
@@ -90,5 +96,6 @@ The second command needs [XcodeGen](https://github.com/yonaskolb/XcodeGen).
 ```
 OBDCore/    Swift package: adapter session, parsing, decode rules, the allowlist of requests
 App/        the SwiftUI app and the Bluetooth link
+Watch/      the watch app: a remote control for a recording
 ci/         scripts the workflow runs
 ```

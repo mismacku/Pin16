@@ -108,6 +108,9 @@ struct RootView: View {
                     polls: recordings.chosenPolls,
                     in: recordings.directory(for: Date())
                 )
+                if options.mark {
+                    Task { await markTwice() }
+                }
             }
         }
         .task {
@@ -136,7 +139,12 @@ struct RootView: View {
             return
         }
         let file = model.recording?.csv.lastPathComponent
-        try? await Task.sleep(nanoseconds: 5_000_000_000)
+        if options.mark {
+            await markTwice()
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+        } else {
+            try? await Task.sleep(nanoseconds: 5_000_000_000)
+        }
         model.disconnect()
         recordings.refresh()
         guard let recording = recordings.recordings.first(where: { $0.csv.lastPathComponent == file }) else { return }
@@ -144,6 +152,15 @@ struct RootView: View {
         if options.tab == .log {
             openedRecording = recording
         }
+    }
+
+    /// For `-mark`: two marks a little apart in the recording under way, one as from
+    /// each place a mark can be made. Screenshots only.
+    private func markTwice() async {
+        try? await Task.sleep(nanoseconds: 2_000_000_000)
+        model.mark(source: .phone)
+        try? await Task.sleep(nanoseconds: 1_500_000_000)
+        model.mark(source: .watch)
     }
 
     /// Asks iOS to turn the interface, as if the phone had been rotated. Only the

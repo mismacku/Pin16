@@ -57,8 +57,9 @@ shot DashPullLandscape 12 -demo -sampledrive -landscape
 
 # Recording: the Dash and the Log tab while one is under way, then the Log tab's list
 # with that recording in it (cut short when the app was closed for the next shot).
-shot DashRecording 10 -demo -record
-shot LogRecording 10 -demo -tab log -record
+shot DashRecording 10 -demo -record -mark
+shot DashRecordingLandscape 12 -demo -record -mark -landscape
+shot LogRecording 10 -demo -tab log -record -mark
 shot LogRecordings 10 -demo -tab log
 shot LogNewRecording 10 -demo -tab log -recordsheet
 
@@ -87,7 +88,7 @@ shot CodesClear 10 -demo -tab codes -clearsheet
 # Playback: the demo is recorded for a few seconds, then played back. The Dash with the
 # playback bar, and the recording's own screen.
 shot DashReplay 14 -demo -playback
-shot LogPlayback 16 -demo -playback -tab log
+shot LogPlayback 16 -demo -playback -mark -tab log
 
 # The owner's own pages, filled in with a sample layout: as shown, while being arranged,
 # sideways, and the card that adds one.
@@ -98,7 +99,7 @@ shot PageNew 10 -demo -samplepages -page 3
 
 # simctl saves the screen the way the phone holds it, so a sideways interface comes out
 # lying on its side. Stand it up.
-for name in DashLandscape DashPullLandscape PageLandscape; do
+for name in DashLandscape DashPullLandscape DashRecordingLandscape PageLandscape; do
     width=$(sips -g pixelWidth "$out/$name.png" | awk '/pixelWidth/ {print $2}')
     height=$(sips -g pixelHeight "$out/$name.png" | awk '/pixelHeight/ {print $2}')
     if [ "$height" -gt "$width" ]; then
