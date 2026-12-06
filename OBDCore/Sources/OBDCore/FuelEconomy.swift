@@ -77,9 +77,17 @@ public enum FuelEconomy {
         return airflow / (lambda * stoichiometricRatio) * correction
     }
 
+    /// Engine speed below which the engine is not running, rpm.
+    public static let runningRPM = 400.0
+
     /// Fuel in g/s from one pass's values in the rules file's units. Nil without airflow.
+    /// Zero while the engine is not turning: with the key on and the engine off the
+    /// airflow meter still reads a little, and none of it is fuel.
     public static func gramsPerSecond(from values: [String: Double], correction: Double) -> Double? {
         guard let airflow = values["maf"] else { return nil }
+        if let rpm = values["rpm"], rpm < runningRPM {
+            return 0
+        }
         return gramsPerSecond(airflow: airflow, lambda: lambda(from: values),
                               throttle: values["throttle"], correction: correction)
     }

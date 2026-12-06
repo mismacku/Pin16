@@ -64,4 +64,15 @@ final class FuelEconomyTests: XCTestCase {
             XCTAssertTrue(field.note?.hasPrefix("estimated") ?? false, field.name)
         }
     }
+
+    func testNoFuelIsCountedWhileTheEngineIsNotTurning() {
+        // Key on, engine off: the airflow meter reads a little, as the truck's does.
+        let off: [String: Double] = ["maf": 0.6, "rpm": 0, "throttle": 82]
+        XCTAssertEqual(FuelEconomy.gramsPerSecond(from: off, correction: 1), 0)
+        // Running, the same airflow is fuel.
+        let idle: [String: Double] = ["maf": 0.6, "rpm": 650, "throttle": 18]
+        XCTAssertGreaterThan(FuelEconomy.gramsPerSecond(from: idle, correction: 1) ?? 0, 0)
+        // Without an engine speed to go by, airflow is taken at its word, as before.
+        XCTAssertGreaterThan(FuelEconomy.gramsPerSecond(from: ["maf": 0.6], correction: 1) ?? 0, 0)
+    }
 }

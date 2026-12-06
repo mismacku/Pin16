@@ -347,22 +347,24 @@ final class PullTests: XCTestCase {
     // MARK: The pedal's own range, and peaks that are not spikes
 
     func testThePedalIsMeasuredBetweenItsReleasedAndFlooredReadings() {
-        let truck = PedalRange(released: 15.7, floored: 73)
+        let truck = PedalRange.standard
         XCTAssertEqual(truck.travel(at: 15.7), 0, accuracy: 0.001)
-        XCTAssertEqual(truck.travel(at: 73), 100, accuracy: 0.001)
-        XCTAssertEqual(truck.travel(at: 38.8), 40.3, accuracy: 0.1)
-        XCTAssertEqual(truck.reading(atTravel: 85), 64.4, accuracy: 0.05)
-        // Two readings too close to measure between fall back to the usual ones.
+        XCTAssertEqual(truck.travel(at: 76.5), 100, accuracy: 0.001)
+        // The most the pedal was pressed in the truck's first log: 38% of the way.
+        XCTAssertEqual(truck.travel(at: 38.8), 38.0, accuracy: 0.1)
+        // A pull begins at 67.4 on this sensor, not 85.
+        XCTAssertEqual(truck.reading(atTravel: 85), 67.4, accuracy: 0.05)
+        // Two readings too close to measure between fall back to the truck's own.
         let unset = PedalRange(released: 15.7, floored: 16)
         XCTAssertFalse(unset.isUsable)
-        XCTAssertEqual(unset.travel(at: 73), 100, accuracy: 0.001)
+        XCTAssertEqual(unset.travel(at: 76.5), 100, accuracy: 0.001)
     }
 
     func testAFlooredPedalThatReadsWellUnderAHundredIsStillAPull() throws {
-        // On the floor this truck's sensor reads 73, not 100.
-        let reading = try csv(rows(seconds: 10, step: 0.15, pedal: { t in t >= 2 && t < 7 ? 73 : 15.7 }))
+        // On the floor this truck's sensor reads 76.5, not 100.
+        let reading = try csv(rows(seconds: 10, step: 0.15, pedal: { t in t >= 2 && t < 7 ? 76.5 : 15.7 }))
         XCTAssertEqual(PullFinder.reports(in: reading, rules: rules).count, 1)
-        // Held at 60 it is three quarters of the way down: not a pull.
+        // Held at 60 it is under three quarters of the way down: not a pull.
         let part = try csv(rows(seconds: 10, step: 0.15, pedal: { t in t >= 2 && t < 7 ? 60 : 15.7 }))
         XCTAssertTrue(PullFinder.reports(in: part, rules: rules).isEmpty)
     }
@@ -402,7 +404,7 @@ final class PullTests: XCTestCase {
         // Airflow leaps for two rows as the pedal goes down at low engine speed, then
         // settles to what the engine is really using.
         let made = rows(
-            seconds: 8, step: 0.15, pedal: { t in t >= 1 ? 73 : 15.7 },
+            seconds: 8, step: 0.15, pedal: { t in t >= 1 ? 76.5 : 15.7 },
             rpm: { t in t < 1 ? 900 : 900 + (t - 1) * 500 },
             extra: { t in
                 let rushing = t >= 1 && t < 1.3

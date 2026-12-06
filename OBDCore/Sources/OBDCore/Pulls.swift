@@ -134,9 +134,9 @@ public struct PullReport: Codable, Hashable, Sendable {
 }
 
 /// What the accelerator pedal's sensor reads with the pedal released and with it on the
-/// floor, in percent. The sensor does not run from 0 to 100: on this truck it reads about
-/// 15.7 with the foot off, and Toyota's data list allows anything from 52 to 90 on the
-/// floor. So "how far down" is worked out between the two.
+/// floor, in percent. The sensor does not run from 0 to 100: on this truck it reads 15.7
+/// with the foot off and 76.5 on the floor (Toyota's data list allows 10 to 22 and 52 to
+/// 90). So "how far down" is worked out between the two.
 public struct PedalRange: Codable, Hashable, Sendable {
     public var released: Double
     public var floored: Double
@@ -146,9 +146,11 @@ public struct PedalRange: Codable, Hashable, Sendable {
         self.floored = floored
     }
 
-    /// Used until the truck's own readings are set: its measured reading at rest, and a
-    /// typical one on the floor.
-    public static let standard = PedalRange(released: 15.7, floored: 73)
+    /// The truck's own readings, used until others are set in Settings. Measured
+    /// 2026-12-06 with the key on and the engine off: the second pedal sensor read 31.8
+    /// released and 92.5 on the floor, and this one reads 16.1 below it all the way
+    /// through the truck's first log.
+    public static let standard = PedalRange(released: 15.7, floored: 76.5)
 
     /// The two readings are far enough apart to measure travel between.
     public var isUsable: Bool {

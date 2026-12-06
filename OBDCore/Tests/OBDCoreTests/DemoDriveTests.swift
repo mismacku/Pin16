@@ -42,13 +42,13 @@ final class DemoDriveTests: XCTestCase {
         let cruise = DemoDrive.values(at: 4)
         XCTAssertEqual(cruise["gear_commanded"], 4)
         XCTAssertEqual(cruise["lockup"], 1)
-        // The pedal's sensor reads 15.7 released and 73 on the floor: 14% down is 23.7.
-        XCTAssertEqual(cruise["accel_pedal"] ?? 0, 23.72, accuracy: 0.01)
+        // The pedal's sensor reads 15.7 released and 76.5 on the floor: 14% down is 24.2.
+        XCTAssertEqual(cruise["accel_pedal"] ?? 0, 24.21, accuracy: 0.01)
         XCTAssertEqual(cruise["rpm"] ?? 0, 2055, accuracy: 5)
 
         let second = DemoDrive.values(at: 10)
         XCTAssertEqual(second["gear_commanded"], 2)
-        XCTAssertEqual(second["accel_pedal"], 73)
+        XCTAssertEqual(second["accel_pedal"], 76.5)
         XCTAssertEqual(second["lockup"], 0)
         XCTAssertEqual(second["short_trim_b1"], 0)
 
@@ -94,7 +94,7 @@ final class DemoDriveTests: XCTestCase {
         let blocks = DemoDrive.blocks(at: 10, rules: rules)
         let decoded = rules.decode(blocks)
         XCTAssertEqual(decoded["gear_commanded"], 2)
-        XCTAssertEqual(decoded["accel_pedal"] ?? 0, 73, accuracy: 0.5)
+        XCTAssertEqual(decoded["accel_pedal"] ?? 0, 76.5, accuracy: 0.5)
         XCTAssertEqual(decoded["rpm"] ?? 0, DemoDrive.values(at: 10)["rpm"] ?? 1, accuracy: 30)
         // A block the drive says nothing about is left to the captured pass.
         XCTAssertNil(blocks["21AD"])
