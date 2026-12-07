@@ -2,7 +2,8 @@ import OBDCore
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The section of Settings that chooses the folder recordings are copied to.
+/// The folder recordings are copied to, its state, and the buttons that choose it or stop
+/// copying: the Copies page of Settings.
 struct ExportFolderSection: View {
     @EnvironmentObject private var exportFolder: ExportFolderStore
 
@@ -23,7 +24,6 @@ struct ExportFolderSection: View {
                     .foregroundStyle(Color.secondary)
             }
             .frame(minHeight: 44)
-            .id(SettingsAnchor.export)
 
             Text(exportFolder.status.text)
                 .font(.footnote)
@@ -49,8 +49,6 @@ struct ExportFolderSection: View {
                 }
                 .frame(minHeight: 44)
             }
-        } header: {
-            Text("Copies")
         } footer: {
             Text("Each finished recording is copied to this folder with its GPS track, marks and summary. Choose a folder in iCloud Drive to have them on your other devices. Deleting a recording in Pin16 leaves its copy, and stopping deletes nothing.")
         }

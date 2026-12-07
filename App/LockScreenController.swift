@@ -20,8 +20,8 @@ import UIKit
 ///   recording goes on without it.
 /// * The system may hold back updates it considers too frequent.
 ///
-/// If Live Activities are turned off in Settings, or the system refuses one, nothing is
-/// shown and nothing is said: the recording itself is not affected.
+/// If Live Activities are turned off in iOS Settings, or the system refuses one, nothing
+/// is shown and nothing is said: the recording itself is not affected.
 @MainActor
 final class LockScreenController: ObservableObject {
 

@@ -187,7 +187,7 @@ extension BLETransport: CBCentralManagerDelegate {
         case .poweredOff:
             finishConnect(throwing: OBDError.transport("Bluetooth is off."))
         case .unauthorized:
-            finishConnect(throwing: OBDError.transport("Bluetooth access is not allowed. Turn it on for this app in Settings."))
+            finishConnect(throwing: OBDError.transport("Bluetooth access is not allowed. Turn it on for this app in iOS Settings."))
         case .unsupported:
             finishConnect(throwing: OBDError.transport("This device does not support Bluetooth LE."))
         default:

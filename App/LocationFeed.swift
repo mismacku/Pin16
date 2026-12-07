@@ -10,7 +10,7 @@ final class LocationFeed: NSObject, CLLocationManagerDelegate {
 
     /// Each new fix, oldest first.
     var onLocation: ((CLLocation) -> Void)?
-    /// The owner allowed or refused location, or changed their mind in Settings.
+    /// The owner allowed or refused location, or changed their mind in iOS Settings.
     var onAuthorization: ((CLAuthorizationStatus) -> Void)?
 
     private let manager = CLLocationManager()
