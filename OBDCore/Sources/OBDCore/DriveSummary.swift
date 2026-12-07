@@ -91,6 +91,9 @@ public struct DriveSummary: Codable, Equatable, Sendable {
     public var gears: [GearTime]
     /// Seconds with the torque converter locked. Nil when lock-up was not recorded.
     public var lockupSeconds: Double?
+    /// Seconds in each drive mode the recording saw, in the order 2WD, 4H, 4L. Nil when
+    /// the recording has no reading of it, or was summarised before this was kept.
+    public var driveModes: [ModeTime]?
     /// The marks made during the recording, as seconds in.
     public var marks: [Double]
     /// Where the recording's time went. Nil for recordings made before that was kept.
@@ -134,6 +137,7 @@ public struct DriveSummary: Codable, Equatable, Sendable {
         pulls = []
         gears = []
         lockupSeconds = nil
+        driveModes = nil
         marks = []
         timing = nil
         switches = []
@@ -265,6 +269,17 @@ public struct DriveSummary: Codable, Equatable, Sendable {
 
         public init(gear: Int, seconds: Double) {
             self.gear = gear
+            self.seconds = seconds
+        }
+    }
+
+    /// How long the truck spent in one drive mode.
+    public struct ModeTime: Codable, Equatable, Sendable {
+        public var mode: DriveMode
+        public var seconds: Double
+
+        public init(mode: DriveMode, seconds: Double) {
+            self.mode = mode
             self.seconds = seconds
         }
     }
@@ -459,6 +474,11 @@ extension DriveSummary {
             GearTime(gear: 5, seconds: 657),
         ]
         summary.lockupSeconds = 590
+        summary.driveModes = [
+            ModeTime(mode: .twoWheel, seconds: 1492),
+            ModeTime(mode: .fourHigh, seconds: 303),
+            ModeTime(mode: .fourLow, seconds: 43),
+        ]
         summary.marks = [402.5, 512.0]
         summary.timing = Timing(
             readsPerSecond: 11.4,

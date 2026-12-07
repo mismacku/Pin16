@@ -26,14 +26,16 @@ final class DriveSummaryCardRowsTests: XCTestCase {
 
     func testSampleNotes() {
         let rows = DriveSummaryCardRows(summary: .sample)
-        XCTAssertEqual(rows.notes.map(\.id), ["trims", "pulls", "slow", "speed"])
+        XCTAssertEqual(rows.notes.map(\.id), ["trims", "pulls", "drive", "slow", "speed"])
         let place = TrimMap.rpmText(column: 3) + ", " + TrimMap.loadText(row: 2)
         XCTAssertEqual(rows.notes[0].text, "Bank 2 long +11.7% at " + place)
         XCTAssertEqual(rows.notes[0].level, .caution)
         XCTAssertEqual(rows.notes[1].title, "Pull")
         XCTAssertEqual(rows.notes[1].text, "1 at full throttle, best estimated boost 6.8 psi")
-        XCTAssertEqual(rows.notes[2].text, "1:00, 3% of the recording; mostly waiting on the adapter")
-        XCTAssertEqual(rows.notes[3].text, "Reads 5% low against GPS; 15.3 mi by GPS")
+        XCTAssertEqual(rows.notes[2].title, "Four-wheel drive")
+        XCTAssertEqual(rows.notes[2].text, "5:03 in 4H, 0:43 in 4L")
+        XCTAssertEqual(rows.notes[3].text, "1:00, 3% of the recording; mostly waiting on the adapter")
+        XCTAssertEqual(rows.notes[4].text, "Reads 5% low against GPS; 15.3 mi by GPS")
     }
 
     func testNothingOnTheCardNamesABlockOrAField() {

@@ -229,7 +229,8 @@ enum ReportPageSections {
             part.value.map { (value: Double) -> Bool in value.isFinite && value >= 0 } ?? false
         }
         let gears = summary.gears.filter { (gear: DriveSummary.GearTime) -> Bool in gear.seconds.isFinite && gear.seconds > 0 }
-        guard !known.isEmpty || !gears.isEmpty || summary.lockupSeconds != nil else { return nil }
+        let modes = (summary.driveModes ?? []).filter { (time: DriveSummary.ModeTime) -> Bool in time.seconds.isFinite && time.seconds > 0 }
+        guard !known.isEmpty || !gears.isEmpty || !modes.isEmpty || summary.lockupSeconds != nil else { return nil }
         var out = ""
         if !known.isEmpty {
             let total = known.reduce(0) { (sum: Double, part: (name: String, value: Double?, style: String)) -> Double in sum + (part.value ?? 0) }
@@ -244,6 +245,17 @@ enum ReportPageSections {
             for part in known {
                 out += "<div><span class=\"v\"><span class=\"sw " + part.style + "\"></span>" + F.duration(part.value)
                 out += "</span><span class=\"k\">" + part.name + ", " + F.share(part.value, of: total) + "</span></div>"
+            }
+            out += "</div>\n"
+        }
+        if !modes.isEmpty {
+            let total = modes.reduce(0) { (sum: Double, time: DriveSummary.ModeTime) -> Double in sum + time.seconds }
+            let longest = modes.map { (time: DriveSummary.ModeTime) -> Double in time.seconds }.max() ?? 0
+            out += "<h3>In each drive mode</h3>\n<div class=\"gears\">\n"
+            for time in modes {
+                out += "<span class=\"g\">" + M.escape(time.mode.label) + "</span>" + ReportPageCharts.bar(time.seconds, of: longest)
+                out += "<span class=\"t\">" + F.duration(time.seconds) + " <span class=\"dim\">"
+                out += F.share(time.seconds, of: total) + "</span></span>\n"
             }
             out += "</div>\n"
         }

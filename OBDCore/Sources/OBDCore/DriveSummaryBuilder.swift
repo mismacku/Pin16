@@ -118,12 +118,14 @@ extension DriveSummary {
         var gearSeconds: [Int: Double] = [:]
         var lockupSeconds = 0.0
         var sawLockup = false
+        var modeSeconds: [DriveMode: Double] = [:]
 
         // The state over the time since the row before.
         var lastSpeed: Double?
         var lastRunning = false
         var lastGear: Int?
         var lastLockup: Double?
+        var lastMode: DriveMode?
         var lastTime = 0.0
 
         for (index, row) in rows.enumerated() {
@@ -150,6 +152,7 @@ extension DriveSummary {
                 lastRunning = running
                 lastGear = carried["gear_commanded"].map { Int($0.rounded()) }
                 lastLockup = carried["lockup"]
+                lastMode = DriveMode(values: carried)
             }
             let seconds = max(time - lastTime, 0)
             let capped = min(seconds, TripComputer.longestGap)
@@ -177,6 +180,9 @@ extension DriveSummary {
                 if lockup >= 0.5 {
                     lockupSeconds += seconds
                 }
+            }
+            if let mode = lastMode {
+                modeSeconds[mode, default: 0] += seconds
             }
             if index > 0 {
                 // As `TrimMap(reading:rules:)` does: each row stands for the time to the next.
@@ -215,6 +221,7 @@ extension DriveSummary {
             lastRunning = running
             lastGear = carried["gear_commanded"].map { Int($0.rounded()) }
             lastLockup = carried["lockup"]
+            lastMode = DriveMode(values: carried)
         }
 
         // No boost is taken from a row while the throttle is still opening, by the same
@@ -277,6 +284,13 @@ extension DriveSummary {
             GearTime(gear: gear, seconds: rounded(gearSeconds[gear] ?? 0, 1))
         }
         summary.lockupSeconds = sawLockup ? rounded(lockupSeconds, 1) : nil
+        if !modeSeconds.isEmpty {
+            // Every mode the recording was in, even for a moment; one it never saw is left out.
+            summary.driveModes = DriveMode.allCases.compactMap { (mode: DriveMode) -> ModeTime? in
+                guard let seconds = modeSeconds[mode] else { return nil }
+                return ModeTime(mode: mode, seconds: rounded(seconds, 1))
+            }
+        }
 
         // Switches.
         summary.switches = DriveSummarySwitches.scan(reading, rules: rules, reads: FreshReads.count(reading, rules: rules))

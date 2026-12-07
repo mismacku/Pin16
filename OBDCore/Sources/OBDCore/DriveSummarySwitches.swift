@@ -8,25 +8,36 @@ import Foundation
 /// Most bytes that change are numbers, and their low bits flicker all drive long, so a
 /// byte only counts as switch-like when all of these hold over the whole recording:
 ///
-/// * no field of the rules file reads it as a number (one it reads as bits or a flag
-///   still counts): a known value is not an unknown switch;
-/// * it takes no more than `maxDistinctValues` values;
+/// * the rules file does not read it. A byte it reads as a number is a known value, and
+///   one it reads whole as bits or as a flag is named already. Where it names single
+///   bits of a byte by a mask, only those bits are left out, and the byte's other bits
+///   are still looked at: flags share bytes;
 /// * no more than `maxChangingBits` of its bits ever change;
-/// * its values are not a run of three or more counts in a row (0x63, 0x64, 0x65),
-///   which is a number drifting, not a switch;
+/// * it does not count: a number drifting passes through three values in a row (0x63,
+///   0x64, 0x65) and, stepping from one to the next, changes two or more bits at once
+///   as it carries. Flags that share a byte can show three values in a row as well
+///   (0, 1, 2, 3 for the two lowest bits), but they change one bit at a time;
 ///
-/// and a bit of it is listed when it changed at least once and no more than
-/// `maxChanges` times.
+/// and a bit of it is listed when it changed at least once, no more than `maxChanges`
+/// times, and on no more than `maxChangeShare` of the block's reads.
+///
+/// The first version also wanted a byte to take four values at most. The truck's own
+/// four-wheel-drive byte takes six, because three flags share it, and that drive's
+/// summary left out the very bits it was made to find.
 enum DriveSummarySwitches {
 
-    /// A switch byte holds a state or two, perhaps a few flags together; a number
-    /// passes through many values.
-    static let maxDistinctValues = 4
-    /// A few flags sharing a byte can change together; a number's bits all do.
-    static let maxChangingBits = 3
-    /// A switch the driver works, or a state the truck goes into, changes a few times
-    /// a drive; a bit changing more often than this is noise.
-    static let maxChanges = 40
+    /// A few flags sharing a byte change by themselves; a number's bits all do. Four
+    /// allows for a lever's one-contact-per-position byte.
+    static let maxChangingBits = 4
+    /// A switch the driver works, the brake say, can change a hundred times in a drive
+    /// through town. More than this is a number's bit.
+    static let maxChanges = 150
+    /// A switch is the same from one read to the next nearly always. A bit that changed
+    /// on more than this share of its block's reads is flickering.
+    static let maxChangeShare = 1.0 / 3.0
+    /// The most distinct values kept for a byte: as many as `maxChangingBits` bits can
+    /// make. A byte past this has more bits changing than that in any case.
+    static let maxValues = 16
     /// The most bits listed, so the summary stays readable. Where more qualify, those
     /// that changed least are kept, as the clearest switches.
     static let limit = 40
@@ -41,6 +52,8 @@ enum DriveSummarySwitches {
         var seen = false
         var values: [UInt8] = []
         var tooMany = false
+        /// Steps of exactly one count that changed two or more bits: a number carrying.
+        var carries = 0
         var changing: UInt8 = 0
         var changes = [Int](repeating: 0, count: 8)
         var firstChange = [Double](repeating: -1, count: 8)
@@ -65,9 +78,12 @@ enum DriveSummarySwitches {
                 }
             }
             changing |= value ^ first
+            if abs(Int(value) - Int(current)) == 1 && flipped.nonzeroBitCount >= 2 {
+                carries += 1
+            }
             if !tooMany && !values.contains(value) {
                 values.append(value)
-                if values.count > DriveSummarySwitches.maxDistinctValues {
+                if values.count > DriveSummarySwitches.maxValues {
                     tooMany = true
                 }
             }
@@ -85,16 +101,22 @@ enum DriveSummarySwitches {
         }
     }
 
-    /// The bytes the rules file reads as numbers, by block key.
-    static func numericBytes(of rules: Rules) -> [String: Set<Int>] {
-        var out: [String: Set<Int>] = [:]
+    /// The bits the rules file reads, by block key and byte: every bit of a byte it
+    /// reads as a number, as bits or as a flag, and the masked bits alone of a byte it
+    /// reads by mask.
+    static func readBits(of rules: Rules) -> [String: [Int: UInt8]] {
+        var out: [String: [Int: UInt8]] = [:]
         for field in rules.fields {
             guard let key = Poll(key: field.poll)?.key else { continue }
-            if field.unit == "bits" || field.unit == "flag" { continue }
             var width = field.width ?? 1
             if width == 0 { width = 1 }
-            for offset in field.byteOffset..<(field.byteOffset + max(width, 1)) {
-                out[key, default: []].insert(offset)
+            for place in 0..<max(width, 1) {
+                let offset = (field.bigEndian ?? false) ? field.byteOffset + width - 1 - place : field.byteOffset + place
+                var bits: UInt8 = 0xFF
+                if let mask = field.mask {
+                    bits = UInt8((mask >> UInt64(8 * place)) & 0xFF)
+                }
+                out[key, default: [:]][offset, default: 0] |= bits
             }
         }
         return out
@@ -105,31 +127,43 @@ enum DriveSummarySwitches {
     static func scan(_ reading: CaptureReading, rules: Rules, reads: [String: Int]) -> [DriveSummary.SwitchBit] {
         let rows = reading.rows
         guard let end = rows.last?.elapsed else { return [] }
-        let numeric = numericBytes(of: rules)
+        let read = readBits(of: rules)
 
         var found: [(order: Int, bit: DriveSummary.SwitchBit)] = []
         for (blockIndex, key) in reading.blocks.enumerated() {
             var tracks = [ByteTrack](repeating: ByteTrack(), count: maxBytes)
             var width = 0
+            // Only the bits the rules do not read are followed, so a named flag that
+            // changes often neither hides the unnamed ones beside it nor is taken, with
+            // them, for a number.
+            let named = read[key] ?? [:]
+            var unread = [UInt8](repeating: 0xFF, count: maxBytes)
+            for (index, bits) in named where index >= 0 && index < maxBytes {
+                unread[index] = ~bits
+            }
             for row in rows {
                 guard let reply = row.replies[key] else { continue }
                 let count = min(reply.count, maxBytes)
                 width = max(width, count)
-                for index in 0..<count {
-                    tracks[index].take(reply[index], at: row.elapsed)
+                for index in 0..<count where unread[index] != 0 {
+                    tracks[index].take(reply[index] & unread[index], at: row.elapsed)
                 }
             }
-            let skip = numeric[key] ?? []
+            let blockReads = reads[key] ?? 0
             for index in 0..<width {
                 var track = tracks[index]
-                guard track.seen, !skip.contains(index), !track.tooMany,
+                let changing = track.changing
+                guard track.seen, !track.tooMany,
                       track.values.count >= 2,
-                      track.changing.nonzeroBitCount <= maxChangingBits,
-                      !isCountingRun(track.values) else { continue }
+                      changing != 0, changing.nonzeroBitCount <= maxChangingBits,
+                      !(track.carries > 0 && hasCountingRun(track.values)) else { continue }
                 track.close(at: end)
-                for bit in 0..<8 {
+                for bit in 0..<8 where changing & (1 << bit) != 0 {
                     let changes = track.changes[bit]
                     guard changes >= 1, changes <= maxChanges else { continue }
+                    if blockReads > 0 && Double(changes) > max(Double(blockReads) * maxChangeShare, 2) {
+                        continue
+                    }
                     let mask = 1 << bit
                     found.append((blockIndex, DriveSummary.SwitchBit(
                         block: key,
@@ -156,11 +190,12 @@ enum DriveSummarySwitches {
         }.map(\.bit)
     }
 
-    /// Three or more values one count apart: a number drifting.
-    static func isCountingRun(_ values: [UInt8]) -> Bool {
-        guard values.count >= 3 else { return false }
-        let sorted = values.sorted()
-        return zip(sorted, sorted.dropFirst()).allSatisfy { Int($1) - Int($0) == 1 }
+    /// Three values one count apart somewhere among them: 0x63, 0x64, 0x65.
+    static func hasCountingRun(_ values: [UInt8]) -> Bool {
+        let seen = Set(values)
+        return seen.contains { (value: UInt8) -> Bool in
+            value <= 253 && seen.contains(value + 1) && seen.contains(value + 2)
+        }
     }
 }
 

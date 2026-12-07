@@ -130,6 +130,9 @@ public struct DriveSummaryCardRows: Equatable, Sendable {
         if let pulls = pullNote(summary) {
             out.append(pulls)
         }
+        if let drive = driveNote(summary) {
+            out.append(drive)
+        }
         if let slow = slowNote(summary) {
             out.append(slow)
         }
@@ -164,6 +167,19 @@ public struct DriveSummaryCardRows: Equatable, Sendable {
             text += ", best estimated boost " + DriveSummaryFormat.value(best, unit: "psi")
         }
         return Note(id: "pulls", title: count == 1 ? "Pull" : "Pulls", text: text)
+    }
+
+    /// How long the truck was in four-wheel drive, high and low. Nothing for a drive
+    /// that stayed in two-wheel drive.
+    private static func driveNote(_ summary: DriveSummary) -> Note? {
+        let used = (summary.driveModes ?? []).filter { (time: DriveSummary.ModeTime) -> Bool in
+            time.mode != .twoWheel && time.seconds > 0
+        }
+        guard !used.isEmpty else { return nil }
+        let text = used.map { (time: DriveSummary.ModeTime) -> String in
+            DriveSummaryFormat.duration(time.seconds) + " in " + time.mode.label
+        }.joined(separator: ", ")
+        return Note(id: "drive", title: "Four-wheel drive", text: text)
     }
 
     /// How much of the recording read slowly, and whether the adapter was why.

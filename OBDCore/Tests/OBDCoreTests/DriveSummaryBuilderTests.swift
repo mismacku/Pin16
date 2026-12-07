@@ -333,12 +333,12 @@ final class DriveSummaryBuilderTests: XCTestCase {
     // MARK: Switches
 
     func testABitThatTurnsOnAndOffIsReported() throws {
-        // Bit 0x20 of 2125's byte 6 on from 20 s to 50 s; byte 7 a number running through
+        // Bit 0x10 of 2125's byte 2 on from 20 s to 50 s; byte 7 a number running through
         // every value; byte 5's lowest bit flickering every row.
         let made = rows(seconds: 80, step: 0.5, cruise) { t in
             let step = Int((t / 0.5).rounded())
             return ["2125": [
-                6: t >= 20 && t < 50 ? 0x20 : 0x00,
+                2: t >= 20 && t < 50 ? 0x10 : 0x00,
                 7: UInt8(step % 256),
                 5: UInt8(step % 2),
             ]]
@@ -348,15 +348,57 @@ final class DriveSummaryBuilderTests: XCTestCase {
         let found = summary.switches.filter { $0.block == "2125" }
         XCTAssertEqual(found.count, 1)
         let bit = try XCTUnwrap(found.first)
-        XCTAssertEqual(bit.byte, 6)
-        XCTAssertEqual(bit.mask, 0x20)
+        XCTAssertEqual(bit.byte, 2)
+        XCTAssertEqual(bit.mask, 0x10)
         XCTAssertFalse(bit.onAtStart)
         XCTAssertEqual(bit.changes, 2)
         XCTAssertEqual(bit.firstChangeAt, 20, accuracy: 0.01)
         XCTAssertEqual(bit.secondsOn, 30, accuracy: 0.01)
         // A whole pass to a row: every row read the block.
         XCTAssertEqual(bit.reads, made.count)
-        XCTAssertEqual(DriveSummaryFormat.place(of: bit), "2125 byte 6 bit 0x20")
+        XCTAssertEqual(DriveSummaryFormat.place(of: bit), "2125 byte 2 bit 0x10")
+    }
+
+    func testFlagsThatShareAByteAreAllFound() throws {
+        // Three flags in one byte, each with its own times, so the byte takes six values:
+        // more than a rule that counted values would allow, and how a real byte of flags
+        // behaves. Beside it a lever's byte, one contact to a position.
+        let made = rows(seconds: 120, step: 0.5, cruise) { t in
+            var flags: UInt8 = 0
+            if t >= 10 && t < 100 { flags |= 0x01 }
+            if t >= 30 && t < 60 { flags |= 0x02 }
+            if t >= 40 && t < 110 { flags |= 0x40 }
+            let lever: UInt8 = t < 20 ? 0x80 : (t < 25 ? 0x40 : (t < 30 ? 0x20 : 0x10))
+            return ["2125": [2: flags, 3: lever]]
+        }
+        let summary = DriveSummary.make(reading: try csv(made, sidecar: try meta(pace: nil)), rules: rules,
+                                        inputs: .init(name: "flags"))
+        let flags = summary.switches.filter { $0.block == "2125" && $0.byte == 2 }
+        XCTAssertEqual(flags.map(\.mask), [0x01, 0x02, 0x40])
+        XCTAssertEqual(flags.map(\.changes), [2, 2, 2])
+        XCTAssertEqual(flags.map(\.secondsOn), [90, 30, 70])
+        let lever = summary.switches.filter { $0.block == "2125" && $0.byte == 3 }
+        XCTAssertEqual(lever.map(\.mask), [0x10, 0x20, 0x40, 0x80])
+    }
+
+    func testBitsTheRulesNameAreLeftOutAndTheirNeighboursAreNot() throws {
+        // The rules name two bits of 2125's byte 6 (four-wheel drive and low range). A
+        // third bit of that byte is nobody's yet, and is the only one listed.
+        let made = rows(seconds: 90, step: 0.5, cruise) { t in
+            var flags: UInt8 = 0
+            if t >= 10 && t < 80 { flags |= 0x20 }
+            if t >= 40 && t < 60 { flags |= 0x08 }
+            if t >= 20 && t < 30 { flags |= 0x01 }
+            return ["2125": [6: flags]]
+        }
+        let summary = DriveSummary.make(reading: try csv(made, sidecar: try meta(pace: nil)), rules: rules,
+                                        inputs: .init(name: "named"))
+        let found = summary.switches.filter { $0.block == "2125" && $0.byte == 6 }
+        XCTAssertEqual(found.map(\.mask), [0x01])
+        // The lever's byte is read whole by the rules, as the shift range.
+        XCTAssertTrue(summary.switches.filter { $0.block == "2125" && $0.byte == 4 }.isEmpty)
+        XCTAssertEqual(DriveSummarySwitches.readBits(of: rules)["2125"]?[6], 0x28)
+        XCTAssertEqual(DriveSummarySwitches.readBits(of: rules)["2125"]?[4], 0xFF)
     }
 
     func testABytesNumbersAreNotSwitches() throws {
@@ -368,8 +410,69 @@ final class DriveSummaryBuilderTests: XCTestCase {
         }
         let summary = DriveSummary.make(reading: try csv(made), rules: rules, inputs: .init(name: "warming"))
         XCTAssertTrue(summary.switches.isEmpty)
-        XCTAssertTrue(DriveSummarySwitches.isCountingRun([0x63, 0x64, 0x65]))
-        XCTAssertFalse(DriveSummarySwitches.isCountingRun([0x01, 0x02, 0x04]))
+        XCTAssertTrue(DriveSummarySwitches.hasCountingRun([0x63, 0x64, 0x65]))
+        XCTAssertTrue(DriveSummarySwitches.hasCountingRun([0x10, 0x63, 0x64, 0x65, 0x80]))
+        XCTAssertFalse(DriveSummarySwitches.hasCountingRun([0x01, 0x02, 0x04]))
+        XCTAssertFalse(DriveSummarySwitches.hasCountingRun([0xFE, 0xFF]))
+    }
+
+    func testANumberNoRuleReadsIsNotTakenForFlags() throws {
+        // A byte nothing reads, drifting up and down by one count over four values. Its
+        // two low bits change, as two flags would, but it carries: 1 to 2 changes both.
+        let drift: [UInt8] = [0, 1, 2, 3, 2, 1, 0, 1, 2, 3]
+        let made = rows(seconds: 100, step: 0.5, cruise) { t in
+            ["2125": [2: drift[Int(t / 10) % drift.count]]]
+        }
+        let summary = DriveSummary.make(reading: try csv(made, sidecar: try meta(pace: nil)), rules: rules,
+                                        inputs: .init(name: "drift"))
+        XCTAssertTrue(summary.switches.filter { $0.block == "2125" }.isEmpty)
+
+        // The same four values from two flags changing one at a time are flags.
+        let flags: [UInt8] = [0, 1, 3, 2, 0, 2, 3, 1, 0, 1]
+        let other = rows(seconds: 100, step: 0.5, cruise) { t in
+            ["2125": [2: flags[Int(t / 10) % flags.count]]]
+        }
+        let second = DriveSummary.make(reading: try csv(other, sidecar: try meta(pace: nil)), rules: rules,
+                                       inputs: .init(name: "two flags"))
+        XCTAssertEqual(second.switches.filter { $0.block == "2125" }.map(\.mask), [0x01, 0x02])
+    }
+
+    func testABitThatFlickersOnMostReadsIsNotASwitch() throws {
+        // On for every third read: it changes on two reads in three.
+        let made = rows(seconds: 60, step: 0.5, cruise) { t in
+            let step = Int((t / 0.5).rounded())
+            return ["2125": [2: step % 3 == 0 ? 0x10 : 0x00]]
+        }
+        let summary = DriveSummary.make(reading: try csv(made, sidecar: try meta(pace: nil)), rules: rules,
+                                        inputs: .init(name: "flicker"))
+        XCTAssertTrue(summary.switches.filter { $0.block == "2125" }.isEmpty)
+    }
+
+    // MARK: Drive modes
+
+    func testTimeInEachDriveModeIsAddedUp() throws {
+        // 2WD for 20 s, 4H for 30 s, 4L for 25 s, then 4H to the end.
+        let made = rows(seconds: 90, step: 0.5, cruise) { t in
+            var flags: UInt8 = 0
+            if t >= 20 { flags |= 0x20 }
+            if t >= 50 && t < 75 { flags |= 0x08 }
+            return ["2125": [6: flags]]
+        }
+        let summary = DriveSummary.make(reading: try csv(made, sidecar: try meta(pace: nil)), rules: rules,
+                                        inputs: .init(name: "modes"))
+        let modes = try XCTUnwrap(summary.driveModes)
+        XCTAssertEqual(modes.map(\.mode), [.twoWheel, .fourHigh, .fourLow])
+        XCTAssertEqual(modes[0].seconds, 20, accuracy: 0.51)
+        XCTAssertEqual(modes[2].seconds, 25, accuracy: 0.51)
+        XCTAssertEqual(modes.reduce(0) { $0 + $1.seconds }, summary.seconds, accuracy: 0.01)
+    }
+
+    func testADriveThatNeverLeftTwoWheelDriveSaysOnlyThat() throws {
+        let made = rows(seconds: 30, step: 0.5, cruise) { _ in ["2125": [6: 0x04]] }
+        let summary = DriveSummary.make(reading: try csv(made, sidecar: try meta(pace: nil)), rules: rules,
+                                        inputs: .init(name: "two wheel"))
+        XCTAssertEqual(summary.driveModes?.map(\.mode), [.twoWheel])
+        XCTAssertTrue(DriveSummaryCardRows(summary: summary).notes.allSatisfy { $0.id != "drive" })
     }
 
     // MARK: Traces
