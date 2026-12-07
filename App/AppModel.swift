@@ -81,6 +81,9 @@ final class AppModel: ObservableObject {
     private var capture: CaptureWriter?
     /// The marks made in the recording under way, in their own file beside it.
     private var markWriter: MarkWriter?
+    /// While a recording plays back, the blocks it has replies for. The link then reads
+    /// the recording-only ones among them as well (see `screenPolls`).
+    private var replayBlocks: Set<Poll> = []
     /// The app is out of sight: behind another app, or the phone is locked.
     private var isInBackground = false
     /// Set when the owner disconnects from the truck by hand, so the app does not go
@@ -134,8 +137,13 @@ final class AppModel: ObservableObject {
 
     /// Connects to a transport that plays a recording back in place of the truck. The
     /// screens treat it as demo data; `replaying` carries the recording's name.
-    func connect(replaying transport: OBDTransport, name: String) {
-        connect(to: transport, demo: true, replaying: name)
+    ///
+    /// `blocks` are the blocks the recording has replies for. Of the blocks only a
+    /// recording reads (`StandardFields.recordingOnlyPolls`), the link reads those, so a
+    /// recorded drive shows its misfire counts and the rest again, and never asks the
+    /// replay for one it does not have.
+    func connect(replaying transport: OBDTransport, name: String, blocks: Set<Poll> = []) {
+        connect(to: transport, demo: true, replaying: name, blocks: blocks)
     }
 
     /// Goes back to the adapter used last without being asked: the app calls this when
@@ -150,7 +158,9 @@ final class AppModel: ObservableObject {
         connect(to: BLETransport(waitingFor: known), demo: false, replaying: nil, quietly: true)
     }
 
-    private func connect(to transport: OBDTransport, demo: Bool, replaying name: String?, quietly: Bool = false) {
+    private func connect(
+        to transport: OBDTransport, demo: Bool, replaying name: String?, blocks: Set<Poll> = [], quietly: Bool = false
+    ) {
         switch link {
         case .connecting, .connected:
             return
@@ -166,6 +176,7 @@ final class AppModel: ObservableObject {
             link = .connecting
         }
         replaying = name
+        replayBlocks = name == nil ? [] : blocks
 
         let session = ELM327Session(transport: transport)
         self.session = session
@@ -191,6 +202,7 @@ final class AppModel: ObservableObject {
                 await session.stop()
                 self.session = nil
                 self.replaying = nil
+                self.replayBlocks = []
                 if quietly {
                     // Nobody asked, so there is nothing to report.
                     self.isWaitingForAdapter = false
@@ -231,6 +243,9 @@ final class AppModel: ObservableObject {
         session = nil
         link = .disconnected
         replaying = nil
+        replayBlocks = []
+        // Nothing reads the recording-only blocks now, so their values would only go stale.
+        dropRecordingOnlyValues()
         updatesPerSecond = 0
         Task {
             await closing?.stop()
@@ -308,7 +323,9 @@ final class AppModel: ObservableObject {
         watchedFields = names
     }
 
-    /// The blocks to favour for the screen in front.
+    /// The blocks to favour for the screen in front. On the Data tab these include the
+    /// recording-only blocks, which is harmless: the schedule picks only from its own
+    /// blocks (`screenPolls`), and `watched` only orders them.
     private func watchedPolls() -> Set<Poll> {
         var names = watchedFields ?? Self.drivingFields
         if names.contains(BoostEstimate.field.name) {
@@ -321,15 +338,27 @@ final class AppModel: ObservableObject {
         return rules.polls(for: names)
     }
 
+    /// The blocks the link reads for the screens' sake: those it reads with no recording
+    /// running (`Rules.livePolls`) and, while a recording plays back, the recording-only
+    /// blocks that recording has replies for. A recording under way reads its own blocks
+    /// besides, recording-only or not, through its `CaptureGather`.
+    private func screenPolls() -> [Poll] {
+        let played = rules.polls.filter { StandardFields.recordingOnlyPolls.contains($0) && replayBlocks.contains($0) }
+        return rules.livePolls + played
+    }
+
     private func startPolling(_ session: ELM327Session) {
         pollTask?.cancel()
         failedReads = 0
         blockErrors = [:]
         let rules = self.rules
+        let polls = screenPolls()
 
         pollTask = Task { @MainActor [weak self] in
             let engine = rules.polls(for: ["rpm"]).first
-            var schedule = PollSchedule(polls: rules.polls, engine: engine)
+            // Every read for the screens, the first whole pass and the picks made beside a
+            // recording among them, comes from these blocks alone.
+            var schedule = PollSchedule(polls: polls, engine: engine)
             var meter = RateMeter()
             // The recording's rows being gathered, and whose turn the next read is.
             var pass: CaptureGather?
@@ -515,6 +544,9 @@ final class AppModel: ObservableObject {
         guard let writer = capture else { return }
         capture = nil
         recording = nil
+        // The link reads the recording-only blocks for a recording alone: with it ended,
+        // their values would stay as they were, so they go from the screens with it.
+        dropRecordingOnlyValues()
         markWriter?.close()
         markWriter = nil
         do {
@@ -547,6 +579,11 @@ final class AppModel: ObservableObject {
 
     /// Takes in one block's reply and shows its values. False if the block did not answer.
     private func apply(_ result: BlockReadResult, poll: Poll) -> Bool {
+        if capture == nil && replaying == nil && StandardFields.recordingOnlyPolls.contains(poll) {
+            // Read for a recording that has ended since it was asked for: what the block
+            // brought went from the screens with the recording (see `stopRecording`).
+            return !result.blocks.isEmpty
+        }
         let problem = result.errors[poll.key]
         if blockErrors[poll.key] != problem {
             blockErrors[poll.key] = problem
@@ -584,6 +621,21 @@ final class AppModel: ObservableObject {
             values = latest
         }
         return true
+    }
+
+    /// Takes the values of the recording-only fields (`StandardFields.recordingOnly`) off
+    /// the screens, with their blocks' errors, for when nothing reads those blocks any
+    /// more. Every screen leaves out such a field while it has no value.
+    private func dropRecordingOnlyValues() {
+        let latest = values.filter { !StandardFields.isRecordingOnly($0.key) }
+        if latest.count != values.count {
+            values = latest
+        }
+        let blocks = Set(StandardFields.recordingOnlyPolls.map(\.key))
+        let errors = blockErrors.filter { !blocks.contains($0.key) }
+        if errors.count != blockErrors.count {
+            blockErrors = errors
+        }
     }
 
     // MARK: Fault codes and identification

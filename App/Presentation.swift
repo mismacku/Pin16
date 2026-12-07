@@ -64,16 +64,48 @@ enum Presentation {
         "cam_advance_b1": Style(title: "Cam advance, bank 1", decimals: 1),
         "cam_target_b2": Style(title: "Cam target, bank 2", decimals: 1),
         "cam_advance_b2": Style(title: "Cam advance, bank 2", decimals: 1),
+        // Read only when a recording asks for them (`StandardFields.recordingOnly`).
+        "load_abs": Style(title: "Absolute load", decimals: 1),
+        "pedal_d": Style(title: "Pedal sensor D", decimals: 1),
+        // The same trims as the Toyota block's, read the way a generic scan tool reads
+        // them. "Standard" comes first, so a title cut short still tells the two apart.
+        "std_long_trim_b1": Style(title: "Standard long trim 1", decimals: 1),
+        "std_long_trim_b2": Style(title: "Standard long trim 2", decimals: 1),
+        "std_short_trim_b1": Style(title: "Standard short trim 1", decimals: 1),
+        "std_short_trim_b2": Style(title: "Standard short trim 2", decimals: 1),
+        "evap_purge": Style(title: "EVAP purge", decimals: 1),
+        "evap_pressure": Style(title: "EVAP vapor pressure", decimals: 2),
+        // Plain counts, listed under "Misfires", so a cylinder's title need not say it.
+        // A cylinder's average comes after "Ten-drive average", which says over what.
+        "misfires": Style(title: "Misfires this drive", decimals: 0),
+        "misfires_cyl1": Style(title: "Cylinder 1 this drive", decimals: 0),
+        "misfires_cyl2": Style(title: "Cylinder 2 this drive", decimals: 0),
+        "misfires_cyl3": Style(title: "Cylinder 3 this drive", decimals: 0),
+        "misfires_cyl4": Style(title: "Cylinder 4 this drive", decimals: 0),
+        "misfires_cyl5": Style(title: "Cylinder 5 this drive", decimals: 0),
+        "misfires_cyl6": Style(title: "Cylinder 6 this drive", decimals: 0),
+        "misfires_avg": Style(title: "Ten-drive average", decimals: 0),
+        "misfires_avg_cyl1": Style(title: "Cylinder 1 average", decimals: 0),
+        "misfires_avg_cyl2": Style(title: "Cylinder 2 average", decimals: 0),
+        "misfires_avg_cyl3": Style(title: "Cylinder 3 average", decimals: 0),
+        "misfires_avg_cyl4": Style(title: "Cylinder 4 average", decimals: 0),
+        "misfires_avg_cyl5": Style(title: "Cylinder 5 average", decimals: 0),
+        "misfires_avg_cyl6": Style(title: "Cylinder 6 average", decimals: 0),
     ]
 
     static let order: [String] = [
         "speed", "rpm", "coolant", "atf_temp", "gear_bits", "gear_commanded", "lockup",
-        "four_wheel_drive", "low_range", "load",
+        "four_wheel_drive", "low_range", "load", "load_abs",
         "throttle", "boost", "mpg", "fuel_rate", "mpg_trip", "power", "torque", "power_wheel",
-        "accel_pedal", "maf", "iat", "advance", "trim_b1", "trim_b2",
-        "short_trim_b1", "short_trim_b2", "afr_b1", "afr_b2", "lambda_b1", "lambda_b2", "o2_voltage", "cat_temp_1", "cat_temp_2", "battery",
+        "pedal_d", "accel_pedal", "maf", "iat", "advance", "trim_b1", "trim_b2",
+        "short_trim_b1", "short_trim_b2", "std_long_trim_b1", "std_long_trim_b2", "std_short_trim_b1", "std_short_trim_b2",
+        "afr_b1", "afr_b2", "lambda_b1", "lambda_b2", "o2_voltage", "evap_purge", "evap_pressure",
+        "cat_temp_1", "cat_temp_2", "battery",
         "baro", "runtime", "cam_target_b1", "cam_advance_b1", "cam_target_b2", "cam_advance_b2",
         "throttle_rel", "throttle_e", "accel_pedal_g", "iat_dup",
+        "misfires", "misfires_cyl1", "misfires_cyl2", "misfires_cyl3", "misfires_cyl4", "misfires_cyl5", "misfires_cyl6",
+        "misfires_avg", "misfires_avg_cyl1", "misfires_avg_cyl2", "misfires_avg_cyl3", "misfires_avg_cyl4",
+        "misfires_avg_cyl5", "misfires_avg_cyl6",
         "gps_speed", "altitude", "g_long", "g_lat", "pitch", "roll",
     ]
 
@@ -82,10 +114,11 @@ enum Presentation {
     }
 
     /// How full a bar for the value should be, 0 to 1, for the values that have a
-    /// natural full scale: the percentages that run 0 to 100, and engine speed.
+    /// natural full scale: the percentages that run 0 to 100, and engine speed. Absolute
+    /// load has none: it runs past 100 under boost.
     static func fraction(for field: Field, value: Double) -> Double? {
         switch field.name {
-        case "load", "throttle", "throttle_rel", "throttle_e", "accel_pedal", "accel_pedal_g":
+        case "load", "throttle", "throttle_rel", "throttle_e", "pedal_d", "accel_pedal", "accel_pedal_g":
             return min(max(value / 100, 0), 1)
         case "rpm":
             return min(max(value / 6000, 0), 1)
@@ -141,6 +174,7 @@ enum DataGroup: String, CaseIterable, Identifiable {
     case fuel
     case transmission
     case temperatures
+    case misfires
     case phone
     case other
 
@@ -153,6 +187,7 @@ enum DataGroup: String, CaseIterable, Identifiable {
         case .fuel: return "Fuel"
         case .transmission: return "Transmission"
         case .temperatures: return "Temperatures"
+        case .misfires: return "Misfires"
         case .phone: return "Phone"
         case .other: return "Other"
         }
@@ -163,7 +198,7 @@ enum DataGroup: String, CaseIterable, Identifiable {
         switch self {
         case .transmission: return "Trans"
         case .temperatures: return "Temps"
-        case .engine, .fuel, .phone, .other: return title
+        case .engine, .fuel, .misfires, .phone, .other: return title
         }
     }
 }
@@ -181,10 +216,12 @@ extension Presentation {
     private static let groups: [DataGroup: Set<String>] = [
         .fuel: [
             "mpg", "fuel_rate", "mpg_trip", "trim_b1", "trim_b2", "short_trim_b1", "short_trim_b2",
-            "afr_b1", "afr_b2", "lambda_b1", "lambda_b2", "o2_voltage",
+            "std_long_trim_b1", "std_long_trim_b2", "std_short_trim_b1", "std_short_trim_b2",
+            "afr_b1", "afr_b2", "lambda_b1", "lambda_b2", "o2_voltage", "evap_purge", "evap_pressure",
         ],
         .transmission: ["speed", "gear_bits", "gear_commanded", "lockup", "four_wheel_drive", "low_range"],
         .temperatures: ["coolant", "atf_temp", "iat", "iat_dup", "cat_temp_1", "cat_temp_2"],
+        .misfires: Set(StandardFields.misfires.map(\.name)),
         .phone: ["gps_speed", "altitude", "g_long", "g_lat", "pitch", "roll"],
     ]
 
@@ -195,6 +232,21 @@ extension Presentation {
             return group
         }
         return styles[field.name] == nil ? .other : .engine
+    }
+
+    /// The fields the Data tab lists: every one but a recording-only field
+    /// (`StandardFields.recordingOnly`) that has no value. The link reads those only for a
+    /// recording, so they are listed while one reads them or plays back, and a group
+    /// with none of them listed (Misfires) is left out with them.
+    static func listed(_ fields: [Field], values: [String: Double]) -> [Field] {
+        fields.filter { !StandardFields.isRecordingOnly($0.name) || values[$0.name] != nil }
+    }
+
+    /// The fields a gauge on a page can show, in screen order: every one but the
+    /// recording-only fields, whose gauge would be blank unless a recording were reading
+    /// them.
+    static func gaugeChoices(_ fields: [Field]) -> [Field] {
+        ordered(fields).filter { !StandardFields.isRecordingOnly($0.name) }
     }
 
     /// The fields by group, each group in the usual order, leaving out groups with none.

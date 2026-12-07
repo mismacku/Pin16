@@ -488,7 +488,9 @@ private struct GaugeDrop: DropDelegate {
 
 // MARK: - Choosing gauges
 
-/// Every value the app has, ticked if it is on the page. Tap to add or remove.
+/// Every value the app has, ticked if it is on the page. Tap to add or remove. The values
+/// read only for a recording are not offered (see `Presentation.gaugeChoices`); a gauge
+/// for one already on a page stays there, and Edit removes it.
 private struct GaugePicker: View {
     let page: CustomPage
 
@@ -498,7 +500,7 @@ private struct GaugePicker: View {
 
     var body: some View {
         NavigationStack {
-            List(Presentation.ordered(model.fields)) { field in
+            List(Presentation.gaugeChoices(model.fields)) { field in
                 Button {
                     pages.update { layout in
                         if page.contains(field: field.name) {

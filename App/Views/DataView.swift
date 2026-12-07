@@ -5,7 +5,9 @@ import UIKit
 /// Every value the app decodes: the link at the top, then the values by group (engine,
 /// fuel, transmission, temperatures and so on), each with a line of its last minute. The
 /// Dash tab shows the few watched while driving; this is the rest. A filter narrows the
-/// list to one group, and tapping a value shows its graph.
+/// list to one group, and tapping a value shows its graph. The values the link reads only
+/// for a recording (misfire counts and the like) are listed while they have a value: while
+/// a recording reads them, or one that has them plays back.
 struct DataView: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var history: HistoryStore
@@ -28,7 +30,11 @@ struct DataView: View {
     private static let trendPoints = 30
 
     var body: some View {
-        let groups = Presentation.grouped(model.fields)
+        // A recording-only value (misfire counts and the like) is listed only while it has
+        // a value, so the group chosen in the filter can empty when a recording ends: the
+        // list then shows every group, and All is the chip lit.
+        let groups = Presentation.grouped(Presentation.listed(model.fields, values: model.values))
+        let active: DataGroup? = groups.contains(where: { (entry: GroupedFields) in entry.group == filter }) ? filter : nil
         let now = Date()
         return NavigationStack {
             ScrollView {
@@ -41,9 +47,9 @@ struct DataView: View {
                             .foregroundStyle(Color.red)
                     }
 
-                    GroupFilter(groups: groups.map { $0.group }, selection: $filter)
+                    GroupFilter(groups: groups.map { $0.group }, active: active, selection: $filter)
 
-                    ForEach(groups.filter { filter == nil || $0.group == filter }) { (entry: GroupedFields) in
+                    ForEach(groups.filter { active == nil || $0.group == active }) { (entry: GroupedFields) in
                         section(entry.group, entry.fields, now: now)
                     }
 
@@ -112,6 +118,8 @@ struct DataView: View {
 /// The filter above the list: All, then one chip for each group there is.
 private struct GroupFilter: View {
     let groups: [DataGroup]
+    /// The group shown: the one chosen while it is among `groups`, else nil for all.
+    let active: DataGroup?
     @Binding var selection: DataGroup?
 
     var body: some View {
@@ -126,7 +134,7 @@ private struct GroupFilter: View {
     }
 
     private func chip(_ title: String, _ group: DataGroup?) -> some View {
-        let isOn = selection == group
+        let isOn = active == group
         return Button {
             selection = group
         } label: {

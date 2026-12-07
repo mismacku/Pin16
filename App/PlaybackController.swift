@@ -7,7 +7,9 @@ import OBDCore
 /// It reads the recording, starts a `ReplayClock`, and connects the model to a
 /// `ReplayTransport` in place of the adapter. The model's poll loop then asks for blocks
 /// as it always does, through `ELM327Session` and its read-only checks, and gets the
-/// recorded replies from the row at the clock's position. Nothing goes to any truck.
+/// recorded replies from the row at the clock's position. Nothing goes to any truck. It
+/// also asks for the blocks only a recording reads (misfire counts and the like), those
+/// the recording has replies for and no others.
 ///
 /// What the screens show of it (position, length, paused) is published a few times a
 /// second rather than continuously, as `LogStore` does with the log.
@@ -124,8 +126,25 @@ final class PlaybackController: ObservableObject {
         problem = nil
         isWaitingForLink = true
 
-        model.connect(replaying: ReplayTransport.make(reading, clock: clock), name: recording.name)
+        model.connect(
+            replaying: ReplayTransport.make(reading, clock: clock),
+            name: recording.name,
+            blocks: Self.answeredBlocks(in: reading)
+        )
         startTicker()
+    }
+
+    /// The blocks with at least one reply in the recording. A column that only ever holds
+    /// `ERR` is left out: the replay could only answer `NO DATA` for it.
+    static func answeredBlocks(in reading: CaptureReading) -> Set<Poll> {
+        var answered = Set<Poll>()
+        for key in reading.blocks {
+            guard let poll = Poll(key: key) else { continue }
+            if reading.rows.contains(where: { (row: CaptureReadRow) in row.replies[key] != nil }) {
+                answered.insert(poll)
+            }
+        }
+        return answered
     }
 
     func pause() {
