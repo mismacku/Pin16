@@ -137,11 +137,12 @@ final class PollScheduleTests: XCTestCase {
         // A name the rules do not have, or a value worked out on the phone, asks for nothing.
         XCTAssertEqual(rules.polls(for: ["no_such_field", "boost"]), [])
 
-        var schedule = PollSchedule(polls: rules.polls, engine: engine, watched: rules.polls(for: dash))
-        XCTAssertEqual(schedule.next().count, rules.polls.count)
+        // The link reads the live blocks: the ones only a recording asks for are left out.
+        var schedule = PollSchedule(polls: rules.livePolls, engine: engine, watched: rules.polls(for: dash))
+        XCTAssertEqual(schedule.next().count, rules.livePolls.count)
         let reads = run(&schedule, 60)
         XCTAssertEqual(reads.filter { $0 == "2101" }.count, 30)
-        XCTAssertEqual(Set(reads), Set(rules.polls.map(\.key)))
+        XCTAssertEqual(Set(reads), Set(rules.livePolls.map(\.key)))
     }
 
     func testEveryScheduledRequestIsStillOnTheReadOnlyList() throws {
