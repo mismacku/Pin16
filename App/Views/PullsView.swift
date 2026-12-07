@@ -7,8 +7,8 @@ import SwiftUI
 /// `launch` opens a screen without a tap, for screenshots: "report" is the first pull's
 /// report and "compare" is the first two pulls side by side.
 ///
-/// Pushed inside the Drive tab's and the Log tab's navigation stacks, so it has none of
-/// its own.
+/// Pushed inside the Recordings tab's navigation stack, from "From all recordings" and
+/// from a recording's Charts and details, so it has none of its own.
 struct PullsView: View {
     let recording: Recording?
     let launch: String?

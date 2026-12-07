@@ -1,7 +1,7 @@
 import OBDCore
 import SwiftUI
 
-/// The recording's summary, near the top of its page: one section of the list.
+/// The recording's summary, at the top of its page: one section of the list.
 ///
 /// It leads with distance, estimated mpg, time moving and top speed, then the highest of
 /// each value worth watching (anything at caution or danger in colour and in a word),

@@ -31,7 +31,7 @@ struct FillUpsView: View {
                 Toggle("Set the fuel correction from fill-ups", isOn: $store.setsCorrection)
                     .frame(minHeight: 44)
             } footer: {
-                Text("While this is on, each fill-up sets the fuel correction in Settings to the average of the last three tanks the app saw most of.")
+                Text("While this is on, each fill-up sets the fuel correction in Settings › Truck to the average of the last three tanks the app saw most of.")
             }
 
             if store.log.fillUps.isEmpty {
@@ -175,15 +175,15 @@ private struct FillUpSummaryCard: View {
         let needed = "It needs two full fill-ups with the app connected for at least half the miles between them."
         guard store.setsCorrection else {
             if let suggestion = store.suggestion {
-                return "Set by hand in Settings. The fill-ups suggest " + FillUpFormat.factor(suggestion.factor) + "."
+                return "Set by hand in Settings › Truck. The fill-ups suggest " + FillUpFormat.factor(suggestion.factor) + "."
             }
-            return "Set by hand in Settings."
+            return "Set by hand in Settings › Truck."
         }
         guard let suggestion = store.suggestion else {
             if abs(store.correctionInUse - 1) < 0.0005 {
                 return "Still the starting 1.00. " + needed
             }
-            return "Set in Settings until fill-ups can set it. " + needed
+            return "Set in Settings › Truck until fill-ups can set it. " + needed
         }
         let tanks = suggestion.tanks == 1 ? "the last tank" : "the last \(suggestion.tanks) tanks"
         if abs(store.correctionInUse - suggestion.factor) < 0.0005 {

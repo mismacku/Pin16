@@ -5,8 +5,8 @@ import SwiftUI
 /// trim the engine computer was applying there. With a recording, that recording's map;
 /// without, the map built up across drives (`TrimMapStore`).
 ///
-/// Pushed inside the Drive tab's or the Log tab's navigation stack, so it has none of its
-/// own.
+/// Pushed inside the Recordings tab's navigation stack, from "From all recordings" and
+/// from a recording's Charts and details, so it has none of its own.
 struct TrimMapView: View {
     let recording: Recording?
 

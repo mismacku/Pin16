@@ -14,7 +14,7 @@ struct RootView: View {
     @State private var tab: LaunchOptions.Tab
     /// The Dash tab's page: 0 is the Dash, 1 the first custom page.
     @State private var dashPage: Int
-    /// The recording the Log tab opens without a tap. Only `-playback` sets it.
+    /// The recording the Recordings tab opens without a tap. Only `-playback` sets it.
     @State private var openedRecording: Recording?
     /// `-playback` has started its recording, so it is not started twice.
     @State private var didLaunchPlayback = false
@@ -36,19 +36,25 @@ struct RootView: View {
         case .dash:
             let index = dashPage - 1
             guard pages.layout.pages.indices.contains(index) else { return nil }
-            return Set(pages.layout.pages[index].tiles.map(\.field))
-        case .drive:
-            // Fuel, power and the timers are worked out from the engine's values; the
-            // model reads what they rest on.
-            return ["mpg", "fuel_rate", "power", "torque", "power_wheel", "speed", "rpm"]
-        case .codes, .log:
+            let page = pages.layout.pages[index]
+            // An instrument reads what it is worked out from (none for the phone's own).
+            if let instrument = page.instrument {
+                return instrument.watchedFields
+            }
+            return Set(page.tiles.map(\.field))
+        case .recordings, .codes, .settings:
             return nil
         }
     }
 
     var body: some View {
         TabView(selection: $tab) {
-            DashPager(selection: $dashPage, startPage: options.page, startInEditing: options.edit)
+            DashPager(
+                selection: $dashPage,
+                startPage: options.page,
+                startInEditing: options.edit,
+                startEditingPages: options.editPages
+            )
                 .withPlaybackBar()
                 .tabItem { Label("Dash", systemImage: "speedometer") }
                 .tag(LaunchOptions.Tab.dash)
@@ -56,18 +62,23 @@ struct RootView: View {
                 .withPlaybackBar()
                 .tabItem { Label("Data", systemImage: "square.grid.2x2") }
                 .tag(LaunchOptions.Tab.data)
-            DriveView(open: options.screen, pullLaunch: options.pull, opensNewFillUp: options.newFillUp)
+            RecordingsView(
+                opened: $openedRecording,
+                open: recordingsScreen,
+                pullLaunch: options.pull,
+                opensNewFillUp: options.newFillUp && options.tab == .recordings
+            )
                 .withPlaybackBar()
-                .tabItem { Label("Drive", systemImage: "car") }
-                .tag(LaunchOptions.Tab.drive)
+                .tabItem { Label("Recordings", systemImage: "record.circle") }
+                .tag(LaunchOptions.Tab.recordings)
             CodesView(open: options.diagnostics, confirmClear: options.clearSheet)
                 .withPlaybackBar()
                 .tabItem { Label("Codes", systemImage: "exclamationmark.triangle") }
                 .tag(LaunchOptions.Tab.codes)
-            LogView(store: model.logStore, opened: $openedRecording)
+            SettingsView(open: settingsScreen)
                 .withPlaybackBar()
-                .tabItem { Label("Log", systemImage: "text.alignleft") }
-                .tag(LaunchOptions.Tab.log)
+                .tabItem { Label("Settings", systemImage: "gearshape") }
+                .tag(LaunchOptions.Tab.settings)
         }
         // The app's accent, for the selected tab and everything that can be tapped.
         .tint(Look.accent)
@@ -135,8 +146,20 @@ struct RootView: View {
         }
     }
 
+    /// The Recordings tab's screen that `-screen` names, when that tab is the one opened.
+    private var recordingsScreen: RecordingsScreen? {
+        guard options.tab == .recordings, let name = options.screen else { return nil }
+        return RecordingsScreen(rawValue: name)
+    }
+
+    /// The Settings tab's page that `-screen` names, when that tab is the one opened.
+    private var settingsScreen: SettingsScreen? {
+        guard options.tab == .settings, let name = options.screen else { return nil }
+        return SettingsScreen(rawValue: name)
+    }
+
     /// For `-playback`: records a few seconds of the demo, then plays that recording
-    /// back, and on the Log tab opens it. Screenshots only.
+    /// back, and on the Recordings tab opens it. Screenshots only.
     private func recordThenPlayBack() async {
         do {
             try model.startRecording(
@@ -159,7 +182,7 @@ struct RootView: View {
         recordings.refresh()
         guard let recording = recordings.recordings.first(where: { $0.csv.lastPathComponent == file }) else { return }
         try? playback.play(recording)
-        if options.tab == .log {
+        if options.tab == .recordings {
             openedRecording = recording
         }
     }
