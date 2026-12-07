@@ -107,7 +107,10 @@ final class PlaybackController: ObservableObject {
         guard !reading.rows.isEmpty else {
             throw PlaybackError.empty
         }
-        let gaugeBlocks = Set(model.rules.polls.map(\.key))
+        // The blocks read for the screens with no recording running. A recording that
+        // holds only blocks read for recordings is refused: the screens' reads would all
+        // go unanswered until the link gave up.
+        let gaugeBlocks = Set(model.rules.livePolls.map(\.key))
         guard !gaugeBlocks.isDisjoint(with: reading.blocks) else {
             throw PlaybackError.nothingToShow
         }

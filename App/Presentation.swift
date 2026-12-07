@@ -75,22 +75,23 @@ enum Presentation {
         "std_short_trim_b2": Style(title: "Standard short trim 2", decimals: 1),
         "evap_purge": Style(title: "EVAP purge", decimals: 1),
         "evap_pressure": Style(title: "EVAP vapor pressure", decimals: 2),
-        // Plain counts, listed under "Misfires", so a cylinder's title need not say it.
-        // A cylinder's average comes after "Ten-drive average", which says over what.
+        // Plain counts. The chart menus and chart headings show a title without the
+        // Misfires heading, so each says what it counts, and is short enough for one row.
+        // A count with no "avg." is this drive's.
         "misfires": Style(title: "Misfires this drive", decimals: 0),
-        "misfires_cyl1": Style(title: "Cylinder 1 this drive", decimals: 0),
-        "misfires_cyl2": Style(title: "Cylinder 2 this drive", decimals: 0),
-        "misfires_cyl3": Style(title: "Cylinder 3 this drive", decimals: 0),
-        "misfires_cyl4": Style(title: "Cylinder 4 this drive", decimals: 0),
-        "misfires_cyl5": Style(title: "Cylinder 5 this drive", decimals: 0),
-        "misfires_cyl6": Style(title: "Cylinder 6 this drive", decimals: 0),
-        "misfires_avg": Style(title: "Ten-drive average", decimals: 0),
-        "misfires_avg_cyl1": Style(title: "Cylinder 1 average", decimals: 0),
-        "misfires_avg_cyl2": Style(title: "Cylinder 2 average", decimals: 0),
-        "misfires_avg_cyl3": Style(title: "Cylinder 3 average", decimals: 0),
-        "misfires_avg_cyl4": Style(title: "Cylinder 4 average", decimals: 0),
-        "misfires_avg_cyl5": Style(title: "Cylinder 5 average", decimals: 0),
-        "misfires_avg_cyl6": Style(title: "Cylinder 6 average", decimals: 0),
+        "misfires_cyl1": Style(title: "Misfires, cyl. 1", decimals: 0),
+        "misfires_cyl2": Style(title: "Misfires, cyl. 2", decimals: 0),
+        "misfires_cyl3": Style(title: "Misfires, cyl. 3", decimals: 0),
+        "misfires_cyl4": Style(title: "Misfires, cyl. 4", decimals: 0),
+        "misfires_cyl5": Style(title: "Misfires, cyl. 5", decimals: 0),
+        "misfires_cyl6": Style(title: "Misfires, cyl. 6", decimals: 0),
+        "misfires_avg": Style(title: "Misfire 10-drive avg.", decimals: 0),
+        "misfires_avg_cyl1": Style(title: "Misfire avg., cyl. 1", decimals: 0),
+        "misfires_avg_cyl2": Style(title: "Misfire avg., cyl. 2", decimals: 0),
+        "misfires_avg_cyl3": Style(title: "Misfire avg., cyl. 3", decimals: 0),
+        "misfires_avg_cyl4": Style(title: "Misfire avg., cyl. 4", decimals: 0),
+        "misfires_avg_cyl5": Style(title: "Misfire avg., cyl. 5", decimals: 0),
+        "misfires_avg_cyl6": Style(title: "Misfire avg., cyl. 6", decimals: 0),
     ]
 
     static let order: [String] = [

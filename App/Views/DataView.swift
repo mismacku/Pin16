@@ -31,10 +31,11 @@ struct DataView: View {
 
     var body: some View {
         // A recording-only value (misfire counts and the like) is listed only while it has
-        // a value, so the group chosen in the filter can empty when a recording ends: the
-        // list then shows every group, and All is the chip lit.
+        // a value, so the group chosen in the filter can empty when a recording ends. The
+        // choice is then let go (see `onChange` below), and until it is, every group shows.
         let groups = Presentation.grouped(Presentation.listed(model.fields, values: model.values))
-        let active: DataGroup? = groups.contains(where: { (entry: GroupedFields) in entry.group == filter }) ? filter : nil
+        let present: [DataGroup] = groups.map { (entry: GroupedFields) -> DataGroup in entry.group }
+        let active: DataGroup? = present.contains(where: { (group: DataGroup) -> Bool in group == filter }) ? filter : nil
         let now = Date()
         return NavigationStack {
             ScrollView {
@@ -47,7 +48,7 @@ struct DataView: View {
                             .foregroundStyle(Color.red)
                     }
 
-                    GroupFilter(groups: groups.map { $0.group }, active: active, selection: $filter)
+                    GroupFilter(groups: present, active: active, selection: $filter)
 
                     ForEach(groups.filter { active == nil || $0.group == active }) { (entry: GroupedFields) in
                         section(entry.group, entry.fields, now: now)
@@ -62,6 +63,12 @@ struct DataView: View {
             }
             .background(Look.background.ignoresSafeArea())
             .navigationTitle("Data")
+            .onChange(of: present, initial: true) { (_: [DataGroup], shown: [DataGroup]) in
+                // A group that has gone is not chosen again by itself when it comes back.
+                if let chosen = filter, !shown.contains(chosen) {
+                    filter = nil
+                }
+            }
             .onAppear {
                 guard !openedAtLaunch else { return }
                 openedAtLaunch = true
