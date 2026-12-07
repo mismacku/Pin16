@@ -28,6 +28,8 @@ final class DecodeRulesTests: XCTestCase {
         "iat_dup": 30,
         "speed": 68,
         "gear_bits": 24,
+        "four_wheel_drive": 0,
+        "low_range": 0,
         "short_trim_b1": 0,
         "short_trim_b2": 0,
         "gear_commanded": 4,
@@ -49,12 +51,58 @@ final class DecodeRulesTests: XCTestCase {
 
     func testBundledRulesLoad() throws {
         let rules = try Rules.bundled()
-        XCTAssertEqual(rules.fields.count, 30)
+        XCTAssertEqual(rules.fields.count, 32)
         XCTAssertEqual(
             rules.polls.map { $0.key },
             ["2101", "2103", "2104", "2105", "2151", "2125", "2185", "2182", "21AD"]
         )
         XCTAssertEqual(Set(rules.fields.map { $0.name }), Set(expected.keys))
+    }
+
+    func testAFlagIsOneBitOfAByteItSharesWithOthers() throws {
+        let flag = Field(name: "flag", poll: "2125", byteOffset: 6, width: 1, unit: "flag", mask: 0x20)
+        // Set or not, whatever the byte's other bits are doing.
+        XCTAssertEqual(flag.extract([0x25, 0, 0, 0, 0, 0, 0x20, 0]), 1)
+        XCTAssertEqual(flag.extract([0x25, 0, 0, 0, 0, 0, 0x2C, 0]), 1)
+        XCTAssertEqual(flag.extract([0x25, 0, 0, 0, 0, 0, 0xFF, 0]), 1)
+        XCTAssertEqual(flag.extract([0x25, 0, 0, 0, 0, 0, 0x00, 0]), 0)
+        XCTAssertEqual(flag.extract([0x25, 0, 0, 0, 0, 0, 0xDF, 0]), 0)
+        // A reply too short to hold the byte gives nothing, as for any field.
+        XCTAssertNil(flag.extract([0x25, 0, 0]))
+        // Without a mask the same field is the whole byte, as it always was.
+        let whole = Field(name: "whole", poll: "2125", byteOffset: 6, width: 1)
+        XCTAssertEqual(whole.extract([0x25, 0, 0, 0, 0, 0, 0x2C, 0]), 44)
+    }
+
+    func testTheRulesFileNamesFourWheelDriveAndLowRangeByMask() throws {
+        let rules = try Rules.bundled()
+        let fourWheel = try XCTUnwrap(rules.fields.first { $0.name == "four_wheel_drive" })
+        let low = try XCTUnwrap(rules.fields.first { $0.name == "low_range" })
+        XCTAssertEqual([fourWheel.poll, low.poll], ["2125", "2125"])
+        XCTAssertEqual([fourWheel.byteOffset, low.byteOffset], [6, 6])
+        XCTAssertEqual([fourWheel.mask, low.mask], [0x20, 0x08])
+
+        func mode(_ byte: UInt8) -> DriveMode? {
+            DriveMode(values: rules.decode(["2125": [0x25, 0, 0, 0, 0x10, 0, byte, 0]]))
+        }
+        XCTAssertEqual(mode(0x00), .twoWheel)
+        XCTAssertEqual(mode(0x04), .twoWheel)
+        XCTAssertEqual(mode(0x20), .fourHigh)
+        XCTAssertEqual(mode(0x24), .fourHigh)
+        XCTAssertEqual(mode(0x28), .fourLow)
+        XCTAssertEqual(mode(0x2C), .fourLow)
+        XCTAssertEqual(mode(0x28)?.label, "4L")
+        // Neither flag read: nothing is claimed.
+        XCTAssertNil(DriveMode(values: ["rpm": 800]))
+    }
+
+    func testAFlagWrittenIntoAReplyLeavesTheOtherBitsAlone() throws {
+        let flag = Field(name: "flag", poll: "2125", byteOffset: 6, width: 1, unit: "flag", mask: 0x08)
+        var reply: [UInt8] = [0x25, 0, 0, 0, 0, 0, 0x24, 0]
+        flag.put(1, into: &reply)
+        XCTAssertEqual(reply[6], 0x2C)
+        flag.put(0, into: &reply)
+        XCTAssertEqual(reply[6], 0x24)
     }
 
     func testEveryPollInTheRulesIsOnTheReadOnlyList() throws {

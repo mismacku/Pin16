@@ -118,7 +118,7 @@ struct DashView: View {
                     CellFigure(text: shown("speed").value, unit: shown("speed").unit, size: big, weight: .bold)
                 }
                 DashCell(title: "Gear", trailing: range.isEmpty ? "" : "Range " + range, height: tall) {
-                    CellFigure(text: shown("gear_commanded").value, unit: "", size: big, weight: .bold)
+                    CellFigure(text: shown("gear_commanded").value, unit: driveMode, size: big, weight: .bold)
                 }
                 DashCell(title: "Lock-up", height: tall) {
                     LockupState(isOn: lockup, size: compact ? 22 : 26)
@@ -225,6 +225,12 @@ struct DashView: View {
     private var lockup: Bool? {
         guard let value = model.values["lockup"] else { return nil }
         return value >= 0.5
+    }
+
+    /// "2WD", "4H" or "4L", written small beside the gear as a unit is. Empty until the
+    /// block that carries it has been read.
+    private var driveMode: String {
+        DriveMode(values: model.values)?.label ?? ""
     }
 }
 

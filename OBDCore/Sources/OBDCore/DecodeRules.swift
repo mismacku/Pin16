@@ -33,6 +33,9 @@ public struct Poll: Hashable, Sendable {
 ///
 /// The keys are those of the bundled `rules.json`. `byte_offset` counts from the start
 /// of the reply data, which begins with the echoed block id (offset 0).
+///
+/// A field with a `mask` is a flag sharing its byte with others: its value is 1 while
+/// any of the masked bits is set and 0 while none is, before `scale` and `add`.
 public struct Field: Codable, Equatable, Identifiable, Sendable {
     public var name: String
     public var poll: String
@@ -45,6 +48,9 @@ public struct Field: Codable, Equatable, Identifiable, Sendable {
     public var note: String?
     public var isSigned: Bool?
     public var isOptional: Bool?
+    /// The bits of the raw number that make this flag, such as 32 for 0x20. Absent for
+    /// a field that is the whole number.
+    public var mask: UInt64?
 
     enum CodingKeys: String, CodingKey {
         case name
@@ -58,6 +64,7 @@ public struct Field: Codable, Equatable, Identifiable, Sendable {
         case note
         case isSigned = "signed"
         case isOptional = "optional"
+        case mask
     }
 
     public var id: String { name }
@@ -65,7 +72,7 @@ public struct Field: Codable, Equatable, Identifiable, Sendable {
     public init(name: String, poll: String, byteOffset: Int, width: Int? = nil,
                 bigEndian: Bool? = nil, scale: Double? = nil, add: Double? = nil,
                 unit: String? = nil, note: String? = nil, isSigned: Bool? = nil,
-                isOptional: Bool? = nil) {
+                isOptional: Bool? = nil, mask: UInt64? = nil) {
         self.name = name
         self.poll = poll
         self.byteOffset = byteOffset
@@ -77,10 +84,12 @@ public struct Field: Codable, Equatable, Identifiable, Sendable {
         self.note = note
         self.isSigned = isSigned
         self.isOptional = isOptional
+        self.mask = mask
     }
 
-    /// Pulls the field's value out of one block reply: `raw * scale + add`.
-    /// Returns nil when the reply is too short to hold the field.
+    /// Pulls the field's value out of one block reply: `raw * scale + add`, where for a
+    /// field with a `mask` the raw number is first made 1 or 0 by whether any masked bit
+    /// is set. Returns nil when the reply is too short to hold the field.
     public func extract(_ reply: [UInt8]) -> Double? {
         var w = width ?? 1
         if w == 0 { w = 1 }
@@ -95,7 +104,9 @@ public struct Field: Codable, Equatable, Identifiable, Sendable {
         }
 
         var number = Double(raw)
-        if (isSigned ?? false) && w < 8 && (raw >> UInt64(8 * w - 1)) == 1 {
+        if let mask = mask {
+            number = raw & mask != 0 ? 1 : 0
+        } else if (isSigned ?? false) && w < 8 && (raw >> UInt64(8 * w - 1)) == 1 {
             number -= Double(UInt64(1) << UInt64(8 * w))
         }
 

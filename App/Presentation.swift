@@ -33,6 +33,8 @@ enum Presentation {
         "gear_bits": Style(title: "Shift range", decimals: 0),
         "gear_commanded": Style(title: "Commanded gear", decimals: 0),
         "lockup": Style(title: "Lock-up", decimals: 0),
+        "four_wheel_drive": Style(title: "Four-wheel drive", decimals: 0),
+        "low_range": Style(title: "Low range", decimals: 0),
         "load": Style(title: "Calculated load", decimals: 0),
         "throttle": Style(title: "Throttle", decimals: 1),
         "boost": Style(title: "Boost (estimated)", decimals: 1),
@@ -65,7 +67,8 @@ enum Presentation {
     ]
 
     static let order: [String] = [
-        "speed", "rpm", "coolant", "atf_temp", "gear_bits", "gear_commanded", "lockup", "load",
+        "speed", "rpm", "coolant", "atf_temp", "gear_bits", "gear_commanded", "lockup",
+        "four_wheel_drive", "low_range", "load",
         "throttle", "boost", "mpg", "fuel_rate", "mpg_trip", "power", "torque", "power_wheel",
         "accel_pedal", "maf", "iat", "advance", "trim_b1", "trim_b2",
         "short_trim_b1", "short_trim_b2", "afr_b1", "afr_b2", "lambda_b1", "lambda_b2", "o2_voltage", "cat_temp_1", "cat_temp_2", "battery",
@@ -117,7 +120,7 @@ enum Presentation {
             return (ShiftRange.label(bits: Int(value.rounded())), "")
         case "gear_commanded":
             return (String(Int(value.rounded())), "")
-        case "lockup":
+        case "lockup", "four_wheel_drive", "low_range":
             return (value >= 0.5 ? "On" : "Off", "")
         case "runtime":
             let seconds = Int(value.rounded())
@@ -180,7 +183,7 @@ extension Presentation {
             "mpg", "fuel_rate", "mpg_trip", "trim_b1", "trim_b2", "short_trim_b1", "short_trim_b2",
             "afr_b1", "afr_b2", "lambda_b1", "lambda_b2", "o2_voltage",
         ],
-        .transmission: ["speed", "gear_bits", "gear_commanded", "lockup"],
+        .transmission: ["speed", "gear_bits", "gear_commanded", "lockup", "four_wheel_drive", "low_range"],
         .temperatures: ["coolant", "atf_temp", "iat", "iat_dup", "cat_temp_1", "cat_temp_2"],
         .phone: ["gps_speed", "altitude", "g_long", "g_lat", "pitch", "roll"],
     ]

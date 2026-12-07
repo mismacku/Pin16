@@ -99,6 +99,12 @@ name is a change to the decode rules, which is the next section.
 outside this repository, beside the captures that are the evidence for each field. Do
 not edit it here: ask the owner for an updated copy. `Field.extract` is the arithmetic
 that file was written for (`raw * scale + add`, with each field's width, byte order and
-sign); do not change one without the other.
+sign, and for a flag that shares its byte, one masked bit of it read as 1 or 0); do not
+change one without the other.
+
+A bit gets a name there only on evidence from the truck, written in its note, and only
+when the owner says so. He did, on 2026-12-06, for the two flags that say how the truck
+is driving its wheels (`four_wheel_drive` and `low_range`), which is also when reading by
+mask was added.
 
 When unsure, stop and ask the owner.

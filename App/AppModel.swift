@@ -102,6 +102,7 @@ final class AppModel: ObservableObject {
     /// reads while it is in front (see `PollSchedule`).
     private static let drivingFields: Set<String> = [
         "rpm", "load", "throttle", "maf", "speed", "gear_bits", "gear_commanded", "lockup",
+        "four_wheel_drive", "low_range",
     ]
 
     init(sampleDrive: Bool = false, demoDrive: Bool = false) {

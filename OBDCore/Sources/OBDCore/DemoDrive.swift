@@ -179,6 +179,16 @@ extension Field {
         if w == 0 { w = 1 }
         guard w >= 1, w <= 7, byteOffset >= 0, byteOffset + w <= reply.count, value.isFinite else { return }
 
+        if let mask = mask {
+            // A flag: its bits are set or cleared, and the byte's other flags are left.
+            for place in 0..<w {
+                let index = (bigEndian ?? false) ? byteOffset + w - 1 - place : byteOffset + place
+                let bits = UInt8((mask >> UInt64(8 * place)) & 0xFF)
+                reply[index] = value >= 0.5 ? reply[index] | bits : reply[index] & ~bits
+            }
+            return
+        }
+
         var factor = scale ?? 1
         if factor == 0 { factor = 1 }
         let bits = Double(8 * w)

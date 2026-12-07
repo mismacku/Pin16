@@ -16,7 +16,8 @@ only the confirmation on the Codes tab can send.
 
 * **Dash**: the values watched while driving, large enough to read at a glance: engine
   speed on an arc, then speed, gear and lock-up, boost, load and throttle, and the three
-  temperatures, each with a bar showing how near it is to its limits. Boost is an
+  temperatures, each with a bar showing how near it is to its limits. Beside the gear
+  is how the truck is driving its wheels: 2WD, 4H or 4L. Boost is an
   estimate worked out from airflow, since the engine has no manifold pressure sensor.
   Turn the phone sideways for a dash-mount layout.
 * **Your own pages**: swipe sideways from the Dash. Each page holds the gauges you pick,
@@ -65,7 +66,8 @@ only the confirmation on the Codes tab can send.
   beside it as `.summary.json`, and shown at the top of the recording's page: distance,
   estimated mpg, time moving, top speed, the highest of each value worth watching with
   anything past a limit marked, and a line where there is something to say (fuel trims
-  out of range, pulls, slow reading, the speedometer against GPS). A summary is in the
+  out of range, pulls, time in four-wheel drive, slow reading, the speedometer against
+  GPS). A summary is in the
   units the screen shows and holds no coordinates.
 * **Copies**: in Settings, choose a folder once and each finished recording is copied
   there with its side files. Choose a folder in iCloud Drive and the recordings reach

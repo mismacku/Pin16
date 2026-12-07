@@ -42,7 +42,7 @@ final class SessionTests: XCTestCase {
         XCTAssertEqual(result.blocks.count, 9)
 
         let values = rules.decode(result.blocks)
-        XCTAssertEqual(values.count, 30)
+        XCTAssertEqual(values.count, 32)
         XCTAssertEqual(try XCTUnwrap(values["rpm"]), 3942.75, accuracy: 1e-9)
         XCTAssertEqual(try XCTUnwrap(values["speed"]), 68, accuracy: 1e-9)
         XCTAssertEqual(try XCTUnwrap(values["atf_temp"]), 60, accuracy: 1e-9)
