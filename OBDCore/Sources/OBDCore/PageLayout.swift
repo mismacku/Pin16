@@ -56,18 +56,91 @@ public struct PageTile: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
-/// A page the owner has laid out: a title and tiles in reading order.
+/// A page the owner has put on the Dash: either gauges he laid out (a title and tiles in
+/// reading order), or one of the app's instruments, which has no tiles.
 public struct CustomPage: Codable, Equatable, Identifiable, Sendable {
+
+    /// The screens that can be a page of the Dash, swiped to while driving.
+    public enum Instrument: String, Codable, CaseIterable, Sendable {
+        /// Distance, fuel and mpg, now, this drive and the Trip.
+        case trip
+        /// 0-60, eighth and quarter mile.
+        case timers
+        /// Estimated engine and wheel power, and their peaks.
+        case power
+        /// The phone's accelerometer, ahead and sideways.
+        case gforce
+        /// The phone's pitch and roll.
+        case inclinometer
+        /// Where the truck has been.
+        case map
+
+        /// The page's name, as the owner sees it.
+        public var title: String {
+            switch self {
+            case .trip: return "Trip"
+            case .timers: return "Timers"
+            case .power: return "Power"
+            case .gforce: return "G-force"
+            case .inclinometer: return "Inclinometer"
+            case .map: return "Map"
+            }
+        }
+
+        /// The values the page is worked out from, which the link reads most often while
+        /// it is in front. Nil for the phone's instruments, which need none: the link
+        /// then reads as it does for the built-in Dash.
+        public var watchedFields: Set<String>? {
+            switch self {
+            case .trip, .timers, .power:
+                return ["mpg", "fuel_rate", "power", "torque", "power_wheel", "speed", "rpm"]
+            case .gforce, .inclinometer, .map:
+                return nil
+            }
+        }
+    }
 
     public var id: UUID
     public var title: String
     public var tiles: [PageTile]
+    /// Nil for a page of gauges; otherwise the instrument the page shows.
+    public var instrument: Instrument?
 
-    public init(id: UUID = UUID(), title: String, tiles: [PageTile] = []) {
+    public init(id: UUID = UUID(), title: String, tiles: [PageTile] = [], instrument: Instrument? = nil) {
         self.id = id
         self.title = title
         self.tiles = tiles
+        self.instrument = instrument
     }
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case title
+        case tiles
+        case instrument
+    }
+
+    /// Pages saved before the Dash had instruments have no `instrument` key: they are
+    /// gauges. An instrument this version does not know reads as an empty page of gauges
+    /// rather than failing the whole layout, which would lose every page.
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        title = try container.decode(String.self, forKey: .title)
+        tiles = try container.decode([PageTile].self, forKey: .tiles)
+        instrument = (try? container.decodeIfPresent(Instrument.self, forKey: .instrument)) ?? nil
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(title, forKey: .title)
+        try container.encode(tiles, forKey: .tiles)
+        try container.encodeIfPresent(instrument, forKey: .instrument)
+    }
+
+    /// Whether the page is the owner's own gauges, as opposed to an instrument.
+    public var isGauges: Bool { instrument == nil }
 
     public func contains(field: String) -> Bool {
         tiles.contains { $0.field == field }
@@ -128,13 +201,46 @@ public struct PageLayout: Codable, Equatable, Sendable {
     @discardableResult
     public mutating func addPage(title: String? = nil) -> UUID {
         let trimmed = (title ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        let page = CustomPage(title: trimmed.isEmpty ? "Page \(pages.count + 1)" : trimmed)
+        let gauges = pages.filter(\.isGauges).count
+        let page = CustomPage(title: trimmed.isEmpty ? "Page \(gauges + 1)" : trimmed)
         pages.append(page)
         return page.id
     }
 
     public mutating func removePage(_ id: UUID) {
         pages.removeAll { $0.id == id }
+    }
+
+    /// Adds an instrument's page at the end and returns its id. An instrument already on
+    /// the Dash is not added twice: its page's id comes back instead.
+    @discardableResult
+    public mutating func addInstrumentPage(_ instrument: CustomPage.Instrument) -> UUID {
+        if let page = pages.first(where: { $0.instrument == instrument }) {
+            return page.id
+        }
+        let page = CustomPage(title: instrument.title, instrument: instrument)
+        pages.append(page)
+        return page.id
+    }
+
+    /// The instruments not on the Dash yet, in the order the app lists them.
+    public var instrumentsNotAdded: [CustomPage.Instrument] {
+        let added = Set(pages.compactMap(\.instrument))
+        return CustomPage.Instrument.allCases.filter { !added.contains($0) }
+    }
+
+    /// Moves pages as a list's drag does: the pages at `offsets` go before the page at
+    /// `destination` (counted before the move), or to the end when it is `pages.count`.
+    public mutating func movePages(fromOffsets offsets: IndexSet, toOffset destination: Int) {
+        let valid = offsets.filter { pages.indices.contains($0) }
+        guard !valid.isEmpty else { return }
+        let target = min(max(destination, 0), pages.count)
+        let moving = valid.map { pages[$0] }
+        let before = valid.filter { $0 < target }.count
+        for index in valid.sorted(by: >) {
+            pages.remove(at: index)
+        }
+        pages.insert(contentsOf: moving, at: target - before)
     }
 
     /// Renames a page. An empty name is ignored.
@@ -146,11 +252,12 @@ public struct PageLayout: Codable, Equatable, Sendable {
 
     // MARK: Tiles
 
-    /// Adds a tile for a value at the end of a page. A value already on the page is not
-    /// added twice.
+    /// Adds a tile for a value at the end of a page of gauges. A value already on the page
+    /// is not added twice, and an instrument's page takes no tiles.
     public mutating func addTile(field: String, size: PageTile.Size = .small, kind: PageTile.Kind = .number,
                                  toPage id: UUID) {
         guard let index = pages.firstIndex(where: { $0.id == id }),
+              pages[index].isGauges,
               !pages[index].contains(field: field) else { return }
         pages[index].tiles.append(PageTile(field: field, size: size, kind: kind))
     }
@@ -230,6 +337,9 @@ public struct PageLayout: Codable, Equatable, Sendable {
         layout.addTile(field: "atf_temp", size: .wide, toPage: transmission)
         layout.addTile(field: "lockup", toPage: transmission)
         layout.addTile(field: "speed", toPage: transmission)
+
+        layout.addInstrumentPage(.trip)
+        layout.addInstrumentPage(.gforce)
         return layout
     }
 }

@@ -189,12 +189,89 @@ final class PageLayoutTests: XCTestCase {
         let known = Set(try Rules.bundled().addingStandardFields().fields.map(\.name))
             .union([BoostEstimate.field.name])
         let sample = PageLayout.sample
-        XCTAssertEqual(sample.pages.map(\.title), ["Engine", "Transmission"])
-        for page in sample.pages {
+        XCTAssertEqual(sample.pages.map(\.title), ["Engine", "Transmission", "Trip", "G-force"])
+        XCTAssertEqual(sample.pages.map(\.instrument), [nil, nil, .trip, .gforce])
+        for page in sample.pages where page.isGauges {
             XCTAssertFalse(page.tiles.isEmpty)
             for tile in page.tiles {
                 XCTAssertTrue(known.contains(tile.field), tile.field)
             }
         }
+    }
+
+    // MARK: Instrument pages
+
+    func testALayoutSavedBeforeInstrumentsLoadsAsGauges() throws {
+        // As an earlier version saved it: pages with no instrument key.
+        let old = """
+        {"pages":[{"id":"3F2504E0-4F89-11D3-9A0C-0305E82C3301","tiles":[{"field":"rpm","id":"3F2504E0-4F89-11D3-9A0C-0305E82C3302","kind":"graph","size":"wide"}],"title":"Engine"}],"version":1}
+        """
+        let layout = try PageLayout(data: Data(old.utf8))
+        XCTAssertEqual(layout.pages.count, 1)
+        XCTAssertNil(layout.pages[0].instrument)
+        XCTAssertTrue(layout.pages[0].isGauges)
+        XCTAssertEqual(layout.pages[0].tiles.map(\.field), ["rpm"])
+        // And a gauge page is saved without the key, so the earlier version still reads it.
+        let saved = String(decoding: try layout.encoded(), as: UTF8.self)
+        XCTAssertFalse(saved.contains("instrument"))
+    }
+
+    func testAnInstrumentThisVersionDoesNotKnowIsKeptAsAPage() throws {
+        let newer = """
+        {"pages":[{"id":"3F2504E0-4F89-11D3-9A0C-0305E82C3301","instrument":"altimeter","tiles":[],"title":"Altimeter"},{"id":"3F2504E0-4F89-11D3-9A0C-0305E82C3303","instrument":"map","tiles":[],"title":"Map"}],"version":1}
+        """
+        let layout = try PageLayout(data: Data(newer.utf8))
+        XCTAssertEqual(layout.pages.map(\.title), ["Altimeter", "Map"])
+        XCTAssertEqual(layout.pages.map(\.instrument), [nil, .map])
+    }
+
+    func testInstrumentPagesAreAddedOnceAndTakeNoTiles() throws {
+        var layout = PageLayout()
+        let gforce = layout.addInstrumentPage(.gforce)
+        XCTAssertEqual(layout.addInstrumentPage(.gforce), gforce)
+        XCTAssertEqual(layout.pages.count, 1)
+        XCTAssertEqual(layout.pages[0].title, "G-force")
+        XCTAssertEqual(layout.instrumentsNotAdded, [.trip, .timers, .power, .inclinometer, .map])
+
+        layout.addTile(field: "rpm", toPage: gforce)
+        XCTAssertTrue(layout.pages[0].tiles.isEmpty)
+
+        // A new page of gauges is numbered among the gauge pages only.
+        let gauges = layout.addPage()
+        XCTAssertEqual(layout.pages.first { $0.id == gauges }?.title, "Page 1")
+
+        let loaded = try PageLayout(data: layout.encoded())
+        XCTAssertEqual(loaded, layout)
+        layout.removePage(gforce)
+        XCTAssertEqual(layout.instrumentsNotAdded.count, CustomPage.Instrument.allCases.count)
+    }
+
+    func testPagesMoveAsAListDragsThem() {
+        var layout = PageLayout()
+        let a = layout.addPage(title: "A")
+        let b = layout.addPage(title: "B")
+        let trip = layout.addInstrumentPage(.trip)
+        let map = layout.addInstrumentPage(.map)
+        func order() -> [UUID] { layout.pages.map(\.id) }
+
+        // The first page down to the end.
+        layout.movePages(fromOffsets: IndexSet(integer: 0), toOffset: 4)
+        XCTAssertEqual(order(), [b, trip, map, a])
+        // The last page to the front.
+        layout.movePages(fromOffsets: IndexSet(integer: 3), toOffset: 0)
+        XCTAssertEqual(order(), [a, b, trip, map])
+        // Two pages, down past a third.
+        layout.movePages(fromOffsets: IndexSet([0, 1]), toOffset: 3)
+        XCTAssertEqual(order(), [trip, a, b, map])
+        // Out of range changes nothing.
+        layout.movePages(fromOffsets: IndexSet(integer: 9), toOffset: 0)
+        XCTAssertEqual(order(), [trip, a, b, map])
+    }
+
+    func testTheTripTimersAndPowerPagesWatchWhatTheyAreWorkedOutFrom() {
+        XCTAssertEqual(CustomPage.Instrument.trip.watchedFields?.contains("speed"), true)
+        XCTAssertEqual(CustomPage.Instrument.power.watchedFields?.contains("power"), true)
+        XCTAssertNil(CustomPage.Instrument.gforce.watchedFields)
+        XCTAssertNil(CustomPage.Instrument.map.watchedFields)
     }
 }
