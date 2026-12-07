@@ -18,7 +18,7 @@ options:
 # before (it tags each one it uploads, v0.2.0 and so on).
 settings:
   base:
-    MARKETING_VERSION: "0.2.0"
+    MARKETING_VERSION: "0.3.0"
     CURRENT_PROJECT_VERSION: "1"
 
 packages:
