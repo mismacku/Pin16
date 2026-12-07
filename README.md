@@ -56,8 +56,10 @@ only the confirmation on the Codes tab can send.
   `.meta.json` beside it. A row is written each time the engine's values are read, about
   seven times a second; fuel trims and timing are read two or three times a second, and
   the rest every second or two, each carried in its column until it is read again (a
-  setting reads every block equally instead, one row a second). It carries on with the
-  app in the background or the phone locked. Recordings are kept by day, can be shared, and show in
+  setting reads every block equally instead, one row a second). The misfire monitor, the
+  standard fuel trims, EVAP and pedal-and-load groups are read only while a recording asks
+  for them; their values show on the Data tab while it does, and when it plays back. It
+  carries on with the app in the background or the phone locked. Recordings are kept by day, can be shared, and show in
   the Files app. With the settings on, the GPS track and the phone's motion are saved
   beside each recording as `.gps.csv` and `.motion.csv`. Open a recording to see it drawn
   across the drive and to play it back on every screen, as if the truck were driving it
@@ -65,10 +67,10 @@ only the confirmation on the Codes tab can send.
 * **Drive summary**: when a recording ends, its fixed numbers are worked out and saved
   beside it as `.summary.json`, and shown at the top of the recording's page: distance,
   estimated mpg, time moving, top speed, the highest of each value worth watching with
-  anything past a limit marked, and a line where there is something to say (fuel trims
-  out of range, pulls, time in four-wheel drive, slow reading, the speedometer against
-  GPS). A summary is in the
-  units the screen shows and holds no coordinates.
+  anything past a limit marked, and a line where there is something to say (misfires the
+  engine computer counted, fuel trims out of range, pulls, time in four-wheel drive, slow
+  reading, the speedometer against GPS). A summary is in the units the screen shows and
+  holds no coordinates.
 * **Copies**: in Settings, choose a folder once and each finished recording is copied
   there with its side files. Choose a folder in iCloud Drive and the recordings reach
   your other devices by themselves. Nothing in the folder is ever deleted, and files the

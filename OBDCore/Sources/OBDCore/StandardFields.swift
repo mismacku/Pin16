@@ -46,7 +46,7 @@ public enum StandardFields {
     /// them. Each reply is two Mode 06 records of 9 bytes, test `0B` then test `0C`, each
     /// with unit-and-scaling id `24` (a plain count). Test `0C` (bytes 12 and 13) is this
     /// driving cycle's count, which starts again at 0 at each key-on; test `0B` (bytes 3
-    /// and 4) is the average over the last ten driving cycles. Every reply in the two
+    /// and 4) is the average over the last ten driving cycles. Every reply in the
     /// recordings that read these blocks on 2026-12-06 had that layout, 18 bytes long.
     public static let misfires: [Field] = misfireFields(test: 0x0C, name: "misfires", what: "misfires counted this driving cycle")
         + misfireFields(test: 0x0B, name: "misfires_avg", what: "the average misfire count over the last ten driving cycles")

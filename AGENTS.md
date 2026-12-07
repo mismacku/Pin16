@@ -102,9 +102,18 @@ that file was written for (`raw * scale + add`, with each field's width, byte or
 sign, and for a flag that shares its byte, one masked bit of it read as 1 or 0); do not
 change one without the other.
 
-A bit gets a name there only on evidence from the truck, written in its note, and only
-when the owner says so. He did, on 2026-12-06, for the two flags that say how the truck
-is driving its wheels (`four_wheel_drive` and `low_range`), which is also when reading by
-mask was added.
+The standard requests (services `01` and `06`) that the link reads for the screens and
+recordings are decoded in `StandardFields.swift`, not in the rules file: their layouts come
+from the OBD standard, not from the truck's own blocks. (The Codes tab's diagnostics have
+their own decoders, `DiagnosticPIDs` and `OnBoardMonitors`.) The misfire monitor, the
+standard fuel trims, EVAP and pedal-and-load fields in `StandardFields` are read only when
+a recording asks for them (`StandardFields.recordingOnly`, `Rules.livePolls`); the link
+does not read their blocks for the screen. Keep it so: every block the Data tab reads
+makes each value on it refresh less often.
+
+A bit gets a name in the rules file only on evidence from the truck, written in its
+note, and only when the owner says so. He did, on 2026-12-06, for the two flags that say
+how the truck is driving its wheels (`four_wheel_drive` and `low_range`), which is also
+when reading by mask was added.
 
 When unsure, stop and ask the owner.
