@@ -149,7 +149,7 @@ struct TripView: View {
     private var notes: some View {
         VStack(alignment: .leading, spacing: 6) {
             DashNote("This drive starts again each time the app connects.")
-            DashNote("The Trip runs until you reset it, and is kept between launches. Fuel is worked out from airflow and the air-fuel sensors; set Fuel correction in Settings to match the pump.")
+            DashNote("The Trip runs until you reset it, and is kept between launches. Fuel is worked out from airflow and the air-fuel sensors; set Fuel correction in Settings › Truck to match the pump.")
         }
     }
 }

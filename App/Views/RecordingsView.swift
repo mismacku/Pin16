@@ -307,20 +307,29 @@ private struct RecordingRow: View {
     private static let showsSample = LaunchOptions().sampleSummary
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            HStack(spacing: 8) {
-                Text(recording.name)
-                    .font(.body.weight(.medium))
-                    .lineLimit(1)
-                if recording.markCount > 0 {
-                    MarkCountTag(count: recording.markCount)
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 8) {
+                    Text(recording.name)
+                        .font(.body.weight(.medium))
+                        .lineLimit(1)
+                    if recording.markCount > 0 {
+                        MarkCountTag(count: recording.markCount)
+                    }
                 }
+                Text(line)
+                    .font(.footnote)
+                    .monospacedDigit()
+                    .foregroundStyle(Color.secondary)
+                    .lineLimit(2)
             }
-            Text(line)
-                .font(.footnote)
-                .monospacedDigit()
-                .foregroundStyle(Color.secondary)
-                .lineLimit(2)
+            Spacer(minLength: 0)
+            ShareLink(items: recording.files) {
+                Image(systemName: "square.and.arrow.up")
+                    .frame(width: 44, height: 44)
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel("Share \(recording.name)")
         }
         .frame(minHeight: 44, alignment: .leading)
         .task(id: savedKey) {

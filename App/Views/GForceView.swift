@@ -26,7 +26,7 @@ struct GForceView: View {
             Button {
                 sensors.zero()
             } label: {
-                Label("Zero", systemImage: "scope")
+                Label("Zero G-force", systemImage: "scope")
             }
             Button {
                 sensors.resetPeaks()
@@ -198,6 +198,6 @@ private struct PeakGrid: View {
 /// Said until the owner has zeroed the phone in the truck.
 struct ZeroHint: View {
     var body: some View {
-        DashNote("Not zeroed yet: the phone is taken to stand upright. Park on level ground with the phone in its mount, then choose Zero from the ··· menu.")
+        DashNote("Not zeroed yet: the phone is taken to stand upright. Park on level ground with the phone in its mount, then zero it from the ··· menu.")
     }
 }

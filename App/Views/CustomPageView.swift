@@ -58,8 +58,15 @@ struct CustomPageView: View {
 
     var body: some View {
         DashPageFrame {
-            // The page's own Edit, rename and delete stay on the page.
-            EmptyView()
+            // Arranging starts from the menu, so a touch while driving can't start it;
+            // Done, rename and delete are on the page while arranging.
+            if !isEditing {
+                Button {
+                    isEditing = true
+                } label: {
+                    Label("Edit page", systemImage: "slider.horizontal.3")
+                }
+            }
         } upright: {
             content(inset: 20)
         } sideways: {
@@ -160,11 +167,13 @@ struct CustomPageView: View {
                 .accessibilityLabel("Page options")
             }
 
-            Button(isEditing ? "Done" : "Edit") {
-                isEditing.toggle()
+            if isEditing {
+                Button("Done") {
+                    isEditing = false
+                }
+                .font(.subheadline.weight(.medium))
+                .frame(minHeight: 44)
             }
-            .font(.subheadline.weight(.medium))
-            .frame(minHeight: 44)
         }
     }
 

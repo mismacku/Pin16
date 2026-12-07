@@ -5,7 +5,7 @@ import SwiftUI
 /// since the peaks were last reset (from the page's ··· menu).
 ///
 /// Engine power comes from the fuel burnt and a typical fuel use per horsepower; wheel
-/// power from how fast the truck speeds up, its weight in Settings, and drag (see
+/// power from how fast the truck speeds up, its weight in Settings › Truck, and drag (see
 /// `PowerEstimate`). Neither is a dyno reading: both are estimates, and say so.
 struct PowerView: View {
     @EnvironmentObject private var computer: DriveComputer
@@ -76,7 +76,7 @@ struct PowerView: View {
     private var notes: some View {
         VStack(alignment: .leading, spacing: 6) {
             DashNote("Wheel power shows only while the truck is speeding up.")
-            DashNote("Engine power is the fuel flow divided by a typical fuel use per horsepower, more of it when running rich. Wheel power is the force to speed up, plus drag and rolling, times speed, using the weight in Settings; it reads low uphill and high downhill. Both are estimates, best compared with each other from run to run.")
+            DashNote("Engine power is the fuel flow divided by a typical fuel use per horsepower, more of it when running rich. Wheel power is the force to speed up, plus drag and rolling, times speed, using the weight in Settings › Truck; it reads low uphill and high downhill. Both are estimates, best compared with each other from run to run.")
         }
     }
 }

@@ -1,3 +1,4 @@
+import OBDCore
 import SwiftUI
 
 /// Every command the app sent and every reply it read, newest first.

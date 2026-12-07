@@ -3,7 +3,7 @@ import SwiftUI
 import UIKit
 
 /// The truck's pitch and roll as a page of the Dash: each in degrees, large, with a level
-/// drawing, from the level set by Zero (in the page's ··· menu). Pitch is positive nose
+/// drawing, from the level set by Zero inclinometer (in the page's ··· menu). Pitch is positive nose
 /// up; roll is positive right side down. The motion sensors run only while the page is
 /// in front.
 struct InclinometerView: View {
@@ -24,7 +24,7 @@ struct InclinometerView: View {
             Button {
                 sensors.zero()
             } label: {
-                Label("Zero", systemImage: "scope")
+                Label("Zero inclinometer", systemImage: "scope")
             }
         } upright: {
             VStack(alignment: .leading, spacing: 12) {

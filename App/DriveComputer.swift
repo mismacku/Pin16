@@ -6,8 +6,9 @@ import OBDCore
 ///
 /// It works everything out from values already read for the screens: it sends nothing.
 /// `attach` adds its six values to the model, which runs `take` on every reply from the
-/// truck (about fourteen a second). The figures are kept here and handed to the Drive
-/// screens a few times a second, as `LogStore` does, so a reply does not redraw them.
+/// truck (about fourteen a second). The figures are kept here and handed to the Dash's
+/// Trip, Timers and Power pages a few times a second, as `LogStore` does, so a reply does
+/// not redraw them.
 ///
 /// The Trip and the timers' records are kept between launches. A recording played back
 /// is worked through like a drive, and shown, but never added to the Trip or the bests.
