@@ -82,7 +82,7 @@ final class AppModel: ObservableObject {
     /// The marks made in the recording under way, in their own file beside it.
     private var markWriter: MarkWriter?
     /// While a recording plays back, the blocks it has replies for. The link then reads
-    /// the recording-only ones among them as well (see `screenPolls`).
+    /// those blocks and no others (see `screenPolls`).
     private var replayBlocks: Set<Poll> = []
     /// The app is out of sight: behind another app, or the phone is locked.
     private var isInBackground = false
@@ -339,12 +339,16 @@ final class AppModel: ObservableObject {
     }
 
     /// The blocks the link reads for the screens' sake: those it reads with no recording
-    /// running (`Rules.livePolls`) and, while a recording plays back, the recording-only
-    /// blocks that recording has replies for. A recording under way reads its own blocks
-    /// besides, recording-only or not, through its `CaptureGather`.
+    /// running (`Rules.livePolls`), or, while a recording plays back, the blocks that
+    /// recording has replies for, recording-only or not: the replay can answer nothing
+    /// else, and a block it cannot answer would only show as an error and empty rows. A
+    /// replay that did not say which blocks it holds is read like the truck. A recording
+    /// under way reads its own blocks besides, through its `CaptureGather`.
     private func screenPolls() -> [Poll] {
+        guard !replayBlocks.isEmpty else { return rules.livePolls }
+        let live = rules.livePolls.filter { replayBlocks.contains($0) }
         let played = rules.polls.filter { StandardFields.recordingOnlyPolls.contains($0) && replayBlocks.contains($0) }
-        return rules.livePolls + played
+        return live + played
     }
 
     private func startPolling(_ session: ELM327Session) {

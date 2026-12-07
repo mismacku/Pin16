@@ -68,15 +68,15 @@ final class DecodeRulesTests: XCTestCase {
 
     func testTheMisfireBlockReadsEachCylinderAndTheTotal() throws {
         let rules = try Rules.bundled()
-        // Made up, in the truck's layout: cylinder 2 has 1, cylinder 5 has 3, the total 4,
-        // and the window's firing count is 0x0190 = 400.
-        let reply: [UInt8] = [0x45, 0x01, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x03, 0x00, 0x04, 0x01, 0x90, 0xA5, 0x00, 0x80]
+        // Made up, in the truck's layout, with a different count on each cylinder so a
+        // byte read for the wrong cylinder shows: cylinders 1 to 6 have 1 to 6, the total
+        // 21, and the window's firing count is 0x0190 = 400.
+        let reply: [UInt8] = [0x45, 0x01, 0x00, 0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x15, 0x01, 0x90, 0xA5, 0x00, 0x80]
         let values = rules.decode(["2145": reply])
-        XCTAssertEqual(values["misfire_cyl1"], 0)
-        XCTAssertEqual(values["misfire_cyl2"], 1)
-        XCTAssertEqual(values["misfire_cyl5"], 3)
-        XCTAssertEqual(values["misfire_cyl6"], 0)
-        XCTAssertEqual(values["misfire_total"], 4)
+        for cylinder in 1...6 {
+            XCTAssertEqual(values["misfire_cyl\(cylinder)"], Double(cylinder), "cylinder \(cylinder)")
+        }
+        XCTAssertEqual(values["misfire_total"], 21)
         XCTAssertEqual(values["misfire_firings"], 400)
         XCTAssertEqual(values.count, 8)
     }
@@ -95,9 +95,10 @@ final class DecodeRulesTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(values["knock_feedback"]), -8, accuracy: 1e-9)
         XCTAssertEqual(values["fuel_cut"], 1)
 
-        // No retard reads 0; the cut bit clear reads 0 whatever else is in the byte.
+        // No retard reads 0. With the any-cut bit (0x40) set and the decel bit clear, the
+        // flag reads 0: only a deceleration cut sets it.
         reply[7] = 0x80; reply[8] = 0x00
-        reply[18] = 0x88
+        reply[18] = 0xC4
         values = rules.decode(["2137": reply])
         XCTAssertEqual(try XCTUnwrap(values["knock_feedback"]), 0, accuracy: 1e-9)
         XCTAssertEqual(values["fuel_cut"], 0)
@@ -114,6 +115,10 @@ final class DecodeRulesTests: XCTestCase {
         let values = rules.decode(blocks)
         XCTAssertEqual(Set(values.keys), Set(misfireAndKnock))
         XCTAssertEqual(try XCTUnwrap(values["knock_learned"]), 21, accuracy: 1e-9)
+        XCTAssertEqual(try XCTUnwrap(values["knock_feedback"]), 0, accuracy: 1e-9)
+        XCTAssertEqual(values["fuel_cut"], 0)
+        XCTAssertEqual(values["misfire_total"], 0)
+        XCTAssertEqual(values["misfire_firings"], 288)
     }
 
     func testAFlagIsOneBitOfAByteItSharesWithOthers() throws {

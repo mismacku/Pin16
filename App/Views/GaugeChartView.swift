@@ -96,7 +96,7 @@ struct GaugeChartView: View {
 
     /// The displayed unit, the way `Presentation.text(for:value:)` converts the value.
     private var unit: String {
-        ImperialUnits.convert(0, unit: field.unit).unit
+        Presentation.unitLabel(for: field)
     }
 
     /// The span's samples, converted to displayed units.

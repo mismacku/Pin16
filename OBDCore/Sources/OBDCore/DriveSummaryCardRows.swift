@@ -79,9 +79,17 @@ public struct DriveSummaryCardRows: Equatable, Sendable {
         figures.isEmpty && peaks.isEmpty && notes.isEmpty
     }
 
+    /// Peaks the summary keeps that the card does not show (see `init(summary:)`).
+    static let pageOnlyPeaks: Set<String> = ["knock_feedback"]
+
     public init(summary: DriveSummary) {
         figures = Self.figures(of: summary)
-        peaks = summary.extremes.map { (extreme: DriveSummary.Extreme) -> Peak in
+        // The card shows each value's highest. The knock feedback's highest is 0 (no
+        // retard) and its lowest rests at -3 degrees on every cold start, so it is left to
+        // the report page, which shows both with their times.
+        peaks = summary.extremes.filter { (extreme: DriveSummary.Extreme) -> Bool in
+            !Self.pageOnlyPeaks.contains(extreme.field)
+        }.map { (extreme: DriveSummary.Extreme) -> Peak in
             Peak(
                 id: extreme.field,
                 title: extreme.isEstimate ? extreme.title + " (estimated)" : extreme.title,

@@ -321,7 +321,7 @@ private struct ChartLine: Identifiable, Sendable {
         let field = series.field
         id = field.name
         title = Presentation.title(for: field)
-        unit = ImperialUnits.convert(0, unit: field.unit).unit
+        unit = Presentation.unitLabel(for: field)
         let thin = series.thinned(to: Self.pointLimit).points
         var points: [Point] = []
         for (index, point) in thin.enumerated() {

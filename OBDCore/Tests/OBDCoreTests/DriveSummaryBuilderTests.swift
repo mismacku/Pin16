@@ -105,6 +105,10 @@ final class DriveSummaryBuilderTests: XCTestCase {
         XCTAssertEqual(knock.lowestAt, 30)
         XCTAssertEqual(knock.highest, 0)
         XCTAssertFalse(knock.isEstimate)
+        // The card shows each value's highest, which for the knock feedback is always 0,
+        // so it leaves it to the report page.
+        XCTAssertFalse(DriveSummaryCardRows(summary: summary).peaks.contains { $0.id == "knock_feedback" })
+        XCTAssertTrue(DriveSummaryCardRows(summary: summary).peaks.contains { $0.id == "rpm" })
 
         // A recording without the knock block has no such peak.
         let without = try csv(rows(seconds: 10, step: 1) { (_: Double) -> [String: Double] in ["rpm": 2000] })

@@ -377,7 +377,7 @@ public enum CaptureGroups {
         group("barometer", "Barometric pressure",
               "What the boost estimate is measured against", "01:33", standard: true),
         group("knock", "Knock",
-              "The ECU's knock feedback", "21:37"),
+              "The ECU's knock feedback and learned value, and the decel fuel cut", "21:37"),
         group("misfire", "Misfire counts",
               "Misfires counted on each cylinder", "21:45"),
         group("misfire-monitor", "Misfire monitor",

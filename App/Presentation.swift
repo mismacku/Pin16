@@ -180,9 +180,15 @@ enum Presentation {
             let shown = ImperialUnits.convert(value, unit: field.unit)
             let decimals = styles[field.name]?.decimals ?? 1
             let number = shown.value.formatted(.number.precision(.fractionLength(decimals)))
-            // A count is a bare number.
-            return (number, shown.unit == "count" ? "" : shown.unit)
+            return (number, unitLabel(for: field))
         }
+    }
+
+    /// The unit shown beside the field's values and on its charts: imperial, and none for
+    /// a count, which is a bare number.
+    static func unitLabel(for field: Field) -> String {
+        let unit = ImperialUnits.convert(0, unit: field.unit).unit
+        return unit == "count" ? "" : unit
     }
 }
 
