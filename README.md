@@ -128,6 +128,11 @@ The app's record must already exist in App Store Connect under the bundle identi
 `com.mismacku.pin16.watchkitapp`; the TestFlight workflow registers it the first time it
 signs a build.
 
+Each upload has a version of its own, `MARKETING_VERSION` in `project.yml`: raise the third
+number for fixes and the second for anything new before starting the workflow. The build
+number is the workflow's run number. The workflow tags each version it uploads (`v0.2.0`)
+and refuses one already tagged, so a version is never uploaded twice.
+
 To work on it locally:
 
 ```sh

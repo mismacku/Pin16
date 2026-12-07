@@ -121,3 +121,9 @@ feedback and the decel fuel cut, from his study of 2026-11-07). The knock and mi
 capture groups stay unticked unless the owner ticks them.
 
 When unsure, stop and ask the owner.
+
+## Versions
+
+Before each TestFlight upload, raise `MARKETING_VERSION` in `project.yml`: the third number
+for fixes, the second for anything new. The TestFlight workflow refuses a version it has
+already uploaded (each upload is tagged `v<version>`). Upload only when the owner says so.

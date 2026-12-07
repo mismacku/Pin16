@@ -12,9 +12,13 @@ options:
 # the watch app's and the widget extension's must match the phone app's: App Store Connect
 # refuses an upload where they differ. The TestFlight workflow sets CURRENT_PROJECT_VERSION
 # on the command line, which reaches every target the same way. No target sets either.
+#
+# MARKETING_VERSION is raised before each TestFlight upload: the third number for fixes,
+# the second for anything new. The TestFlight workflow refuses a version it has uploaded
+# before (it tags each one it uploads, v0.2.0 and so on).
 settings:
   base:
-    MARKETING_VERSION: "0.1.0"
+    MARKETING_VERSION: "0.2.0"
     CURRENT_PROJECT_VERSION: "1"
 
 packages:

@@ -31,6 +31,8 @@ jobs:
     name: Sign and upload
     runs-on: xcode-27
     timeout-minutes: 45
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     env:
       APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
@@ -49,6 +51,26 @@ jobs:
           exit "$missing"
 
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # Each upload has a version of its own: MARKETING_VERSION in project.yml, raised
+      # before each upload. A version already uploaded has its tag, v0.2.0 and so on (the
+      # `tag` job below), and is refused here, before anything is built.
+      - name: Pick the version
+        id: version
+        run: |
+          version=$(sed -n 's/^ *MARKETING_VERSION: *"\([0-9][0-9.]*\)" *$/\1/p' project.yml)
+          if ! printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::project.yml has no MARKETING_VERSION of the form 1.2.3 (found '$version')."
+            exit 1
+          fi
+          if [ -n "$(git ls-remote --tags origin "refs/tags/v$version")" ]; then
+            echo "::error::Version $version was uploaded before. Raise MARKETING_VERSION in project.yml."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Uploading version $version, build ${{ github.run_number }}."
 
       - name: Toolchain
         run: |
@@ -128,3 +150,23 @@ jobs:
       - name: Remove the API key
         if: always()
         run: rm -rf "$RUNNER_TEMP/asc"
+
+  # Marks the commit that was uploaded with its version, so the same version is not
+  # uploaded again. A job of its own, so only it may write to the repository, and only
+  # a tag.
+  tag:
+    name: Tag the version
+    needs: upload
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Tag
+        env:
+          VERSION: ${{ needs.upload.outputs.version }}
+        run: |
+          git tag "v$VERSION" "$GITHUB_SHA"
+          git push origin "refs/tags/v$VERSION"
