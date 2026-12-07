@@ -92,18 +92,34 @@ enum Presentation {
         "misfires_avg_cyl4": Style(title: "Misfire avg., cyl. 4", decimals: 0),
         "misfires_avg_cyl5": Style(title: "Misfire avg., cyl. 5", decimals: 0),
         "misfires_avg_cyl6": Style(title: "Misfire avg., cyl. 6", decimals: 0),
+        // The misfire block's working counts: what the monitor has counted since it last
+        // took the count, within a few hundred revolutions, so "now".
+        "misfire_total": Style(title: "Misfires now", decimals: 0),
+        "misfire_cyl1": Style(title: "Misfires now, cyl. 1", decimals: 0),
+        "misfire_cyl2": Style(title: "Misfires now, cyl. 2", decimals: 0),
+        "misfire_cyl3": Style(title: "Misfires now, cyl. 3", decimals: 0),
+        "misfire_cyl4": Style(title: "Misfires now, cyl. 4", decimals: 0),
+        "misfire_cyl5": Style(title: "Misfires now, cyl. 5", decimals: 0),
+        "misfire_cyl6": Style(title: "Misfires now, cyl. 6", decimals: 0),
+        "misfire_firings": Style(title: "Misfire window", decimals: 0),
+        // The knock block: a retard below 0, and the learned value it adds to.
+        "knock_feedback": Style(title: "Knock feedback", decimals: 1),
+        "knock_learned": Style(title: "Knock learned value", decimals: 1),
+        "fuel_cut": Style(title: "Decel fuel cut", decimals: 0),
     ]
 
     static let order: [String] = [
         "speed", "rpm", "coolant", "atf_temp", "gear_bits", "gear_commanded", "lockup",
         "four_wheel_drive", "low_range", "load", "load_abs",
         "throttle", "boost", "mpg", "fuel_rate", "mpg_trip", "power", "torque", "power_wheel",
-        "pedal_d", "accel_pedal", "maf", "iat", "advance", "trim_b1", "trim_b2",
+        "pedal_d", "accel_pedal", "maf", "iat", "advance", "knock_feedback", "knock_learned", "trim_b1", "trim_b2",
         "short_trim_b1", "short_trim_b2", "std_long_trim_b1", "std_long_trim_b2", "std_short_trim_b1", "std_short_trim_b2",
-        "afr_b1", "afr_b2", "lambda_b1", "lambda_b2", "o2_voltage", "evap_purge", "evap_pressure",
+        "afr_b1", "afr_b2", "lambda_b1", "lambda_b2", "o2_voltage", "fuel_cut", "evap_purge", "evap_pressure",
         "cat_temp_1", "cat_temp_2", "battery",
         "baro", "runtime", "cam_target_b1", "cam_advance_b1", "cam_target_b2", "cam_advance_b2",
         "throttle_rel", "throttle_e", "accel_pedal_g", "iat_dup",
+        "misfire_total", "misfire_cyl1", "misfire_cyl2", "misfire_cyl3", "misfire_cyl4", "misfire_cyl5", "misfire_cyl6",
+        "misfire_firings",
         "misfires", "misfires_cyl1", "misfires_cyl2", "misfires_cyl3", "misfires_cyl4", "misfires_cyl5", "misfires_cyl6",
         "misfires_avg", "misfires_avg_cyl1", "misfires_avg_cyl2", "misfires_avg_cyl3", "misfires_avg_cyl4",
         "misfires_avg_cyl5", "misfires_avg_cyl6",
@@ -154,7 +170,7 @@ enum Presentation {
             return (ShiftRange.label(bits: Int(value.rounded())), "")
         case "gear_commanded":
             return (String(Int(value.rounded())), "")
-        case "lockup", "four_wheel_drive", "low_range":
+        case "lockup", "four_wheel_drive", "low_range", "fuel_cut":
             return (value >= 0.5 ? "On" : "Off", "")
         case "runtime":
             let seconds = Int(value.rounded())
@@ -164,7 +180,8 @@ enum Presentation {
             let shown = ImperialUnits.convert(value, unit: field.unit)
             let decimals = styles[field.name]?.decimals ?? 1
             let number = shown.value.formatted(.number.precision(.fractionLength(decimals)))
-            return (number, shown.unit)
+            // A count is a bare number.
+            return (number, shown.unit == "count" ? "" : shown.unit)
         }
     }
 }
@@ -218,11 +235,14 @@ extension Presentation {
         .fuel: [
             "mpg", "fuel_rate", "mpg_trip", "trim_b1", "trim_b2", "short_trim_b1", "short_trim_b2",
             "std_long_trim_b1", "std_long_trim_b2", "std_short_trim_b1", "std_short_trim_b2",
-            "afr_b1", "afr_b2", "lambda_b1", "lambda_b2", "o2_voltage", "evap_purge", "evap_pressure",
+            "afr_b1", "afr_b2", "lambda_b1", "lambda_b2", "o2_voltage", "fuel_cut", "evap_purge", "evap_pressure",
         ],
         .transmission: ["speed", "gear_bits", "gear_commanded", "lockup", "four_wheel_drive", "low_range"],
         .temperatures: ["coolant", "atf_temp", "iat", "iat_dup", "cat_temp_1", "cat_temp_2"],
-        .misfires: Set(StandardFields.misfires.map(\.name)),
+        .misfires: Set(StandardFields.misfires.map(\.name)).union([
+            "misfire_total", "misfire_cyl1", "misfire_cyl2", "misfire_cyl3", "misfire_cyl4", "misfire_cyl5",
+            "misfire_cyl6", "misfire_firings",
+        ]),
         .phone: ["gps_speed", "altitude", "g_long", "g_lat", "pitch", "roll"],
     ]
 
@@ -238,7 +258,7 @@ extension Presentation {
     /// The fields the Data tab lists: every one but a recording-only field
     /// (`StandardFields.recordingOnly`) that has no value. The link reads those only for a
     /// recording, so they are listed while one reads them or plays back, and a group
-    /// with none of them listed (Misfires) is left out with them.
+    /// left with no fields listed is left out.
     static func listed(_ fields: [Field], values: [String: Double]) -> [Field] {
         fields.filter { !StandardFields.isRecordingOnly($0.name) || values[$0.name] != nil }
     }

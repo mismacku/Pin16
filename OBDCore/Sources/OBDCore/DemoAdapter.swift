@@ -25,6 +25,21 @@ public enum DemoAdapter {
         "21AD": "ad0000c000411cec00c0010a21fd",
     ]
 
+    /// The knock block (`2137`) and the misfire block (`2145`), which that pass did not
+    /// read. Made up, in the layouts the rules file decodes, and not from the truck:
+    /// `2137` holds a knock learned value of 21.0 degrees, no knock feedback and no fuel
+    /// cut; `2145` holds no misfires and a firing count of 288.
+    public static let madeUpBlocks: [String: String] = [
+        "2137": "37a06a000082a08000" + "000000000000004100" + "84",
+        "2145": "45010000000000000000000120a50080",
+    ]
+
+    /// A `21 xx` block's reply data for the demo: the captured pass, then the made-up
+    /// blocks.
+    public static func block(_ key: String) -> String? {
+        capturedBlocks[key] ?? madeUpBlocks[key]
+    }
+
     /// Standard service `01` requests, by request: the reply data, starting with the
     /// echoed PID. `0133` is barometric pressure, 0x51 = 81 kPa. `0134` and `0138` are
     /// the two air-fuel sensors at a steady cruise: lambda 0.9998 and 1.0001, with no
@@ -145,7 +160,7 @@ public enum DemoAdapter {
         switch service {
         case 0x21:
             guard request.count == 2,
-                  let hex = capturedBlocks[command.uppercased()],
+                  let hex = block(command.uppercased()),
                   let data = bytes(fromHex: hex) else { return "NO DATA" }
             return frames([0x61] + data)
 

@@ -24,9 +24,11 @@ only the confirmation on the Codes tab can send.
   small or wide, as a number or as a graph of the last minute; tap Edit, then press and
   drag to arrange them.
 * **Data**: every value the app decodes, in imperial units, grouped (engine, fuel,
-  transmission, temperatures, phone) with a filter along the top and a line of each
-  value's last minute beside it. Most come from Toyota's `21 xx` data blocks on the
-  engine computer. Tap a value for its graph over the last ten minutes, with its lowest
+  transmission, temperatures, misfires, phone) with a filter along the top and a line of
+  each value's last minute beside it. Most come from Toyota's `21 xx` data blocks on the
+  engine computer, among them the knock feedback (the retard the engine computer applies
+  when it hears knock) and its learned value, the decel fuel cut, and the misfires
+  counted on each cylinder in the last few hundred revolutions. Tap a value for its graph over the last ten minutes, with its lowest
   and highest since you reset them.
 * **Drive**: what the app works out from the engine's values, all of it estimated: fuel
   flow and economy with a trip computer, engine and wheel power, and 0 to 60 mph,

@@ -19,6 +19,7 @@ enum DriveSummaryTitles {
         "battery": "Battery",
         "cat_temp_1": "Catalyst 1",
         "cat_temp_2": "Catalyst 2",
+        "knock_feedback": "Knock feedback",
     ]
 
     /// The title for a field, or its own name for one not listed, as the app does.

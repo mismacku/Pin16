@@ -130,11 +130,16 @@ final class CaptureTests: XCTestCase {
     }
 
     func testTheStandardGroupsAreTheRulesFilesBlocksAndTheBarometer() throws {
-        let fromFile = try Rules.bundled().polls
+        // The knock and misfire blocks are in the rules file but ticked only by choice, so
+        // a recording reads no more blocks than it did unless the owner asks for them.
+        let byChoice: Set<Poll> = [Poll(key: "2137")!, Poll(key: "2145")!]
+        let fromFile = try Rules.bundled().polls.filter { !byChoice.contains($0) }
         let standard = CaptureGroups.polls(for: CaptureGroups.standard)
         XCTAssertEqual(Set(standard), Set(fromFile).union([Poll(key: "0133")!]))
         XCTAssertEqual(standard.count, fromFile.count + 1)
         XCTAssertEqual(standard.first?.key, "2101")
+        XCTAssertFalse(CaptureGroups.standard.contains("knock"))
+        XCTAssertFalse(CaptureGroups.standard.contains("misfire"))
 
         // Every block the app decodes can be ticked: the air-fuel sensors' two are a group.
         let everything = CaptureGroups.polls(for: Set(CaptureGroups.all.map(\.id)))

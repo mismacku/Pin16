@@ -39,10 +39,10 @@ final class SessionTests: XCTestCase {
         let rules = try Rules.bundled()
         let result = await session.readBlocks(rules.polls)
         XCTAssertEqual(result.errors, [:])
-        XCTAssertEqual(result.blocks.count, 9)
+        XCTAssertEqual(result.blocks.count, 11)
 
         let values = rules.decode(result.blocks)
-        XCTAssertEqual(values.count, 32)
+        XCTAssertEqual(values.count, 43)
         XCTAssertEqual(try XCTUnwrap(values["rpm"]), 3942.75, accuracy: 1e-9)
         XCTAssertEqual(try XCTUnwrap(values["speed"]), 68, accuracy: 1e-9)
         XCTAssertEqual(try XCTUnwrap(values["atf_temp"]), 60, accuracy: 1e-9)

@@ -48,7 +48,7 @@ enum DemoCommand {
             let elapsed = Double(read) / readsPerSecond
             let poll = gather.wanted
             let reply = DemoDrive.blocks(at: elapsed, rules: rules)[poll.key]
-                ?? (DemoAdapter.capturedBlocks[poll.key] ?? DemoAdapter.capturedPIDs[poll.key])
+                ?? (DemoAdapter.block(poll.key) ?? DemoAdapter.capturedPIDs[poll.key])
                     .flatMap { DemoAdapter.bytes(fromHex: $0) }
             let asked = started.addingTimeInterval(elapsed)
             if let row = gather.take(reply, asked: asked, captureStarted: started) {

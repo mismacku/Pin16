@@ -27,7 +27,7 @@ final class DriveSummaryBuilderTests: XCTestCase {
         for row in rows {
             var cells = ["2026-12-05T10:00:00.000000-07:00", String(format: "%.3f", row.t)]
             for key in blocks {
-                let hex = DemoAdapter.capturedBlocks[key] ?? DemoAdapter.capturedPIDs[key] ?? ""
+                let hex = DemoAdapter.block(key) ?? DemoAdapter.capturedPIDs[key] ?? ""
                 guard var reply = DemoAdapter.bytes(fromHex: hex) else {
                     cells.append("ERR")
                     continue
@@ -90,6 +90,26 @@ final class DriveSummaryBuilderTests: XCTestCase {
     }
 
     // MARK: The demo
+
+    func testTheDeepestKnockRetardIsAPeak() throws {
+        // A minute of cruise with the knock feedback at 0 but for two seconds at 30 s,
+        // when it steps to 2.5 degrees of retard and back.
+        let reading = try csv(rows(seconds: 60, step: 1) { (t: Double) -> [String: Double] in
+            ["rpm": 2000, "speed": 60, "knock_feedback": (30...31).contains(t) ? -2.5 : 0]
+        }, blocks: ["2101", "2103", "2125", "2185", "2182", "0133", "2137"])
+        let summary = DriveSummary.make(reading: reading, rules: rules, inputs: .init(name: "test"))
+        let knock = try XCTUnwrap(summary.extremes.first { $0.field == "knock_feedback" })
+        XCTAssertEqual(knock.title, "Knock feedback")
+        XCTAssertEqual(knock.unit, "°")
+        XCTAssertEqual(knock.lowest, -2.5)
+        XCTAssertEqual(knock.lowestAt, 30)
+        XCTAssertEqual(knock.highest, 0)
+        XCTAssertFalse(knock.isEstimate)
+
+        // A recording without the knock block has no such peak.
+        let without = try csv(rows(seconds: 10, step: 1) { (_: Double) -> [String: Double] in ["rpm": 2000] })
+        XCTAssertNil(DriveSummary.make(reading: without, rules: rules, inputs: .init(name: "test")).extremes.first { $0.field == "knock_feedback" })
+    }
 
     func testTheDemosOnePullIsFound() throws {
         let summary = try demoSummary()

@@ -53,6 +53,7 @@ extension DriveSummary {
     /// The values `extremes` lists, in its order. Boost is worked out; the rest are read.
     static let extremeFields = [
         "rpm", "speed", BoostEstimate.field.name, "coolant", "iat", "atf_temp", "battery", "cat_temp_1", "cat_temp_2",
+        "knock_feedback",
     ]
     /// The values `traces` draws, in its order.
     static let traceFields = ["speed", "rpm", BoostEstimate.field.name, "iat", "atf_temp"]

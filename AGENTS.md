@@ -114,6 +114,10 @@ makes each value on it refresh less often.
 A bit gets a name in the rules file only on evidence from the truck, written in its
 note, and only when the owner says so. He did, on 2026-12-06, for the two flags that say
 how the truck is driving its wheels (`four_wheel_drive` and `low_range`), which is also
-when reading by mask was added.
+when reading by mask was added. And on 2026-12-07 for the misfire block (`21 45`: each
+cylinder's working count, the running total and the window's firing count, from his own
+rules for that block) and the knock block (`21 37`: the knock learned value, the knock
+feedback and the decel fuel cut, from his study of 2026-11-07). The knock and misfire
+capture groups stay unticked unless the owner ticks them.
 
 When unsure, stop and ask the owner.

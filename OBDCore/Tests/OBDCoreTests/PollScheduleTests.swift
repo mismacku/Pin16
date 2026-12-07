@@ -140,8 +140,10 @@ final class PollScheduleTests: XCTestCase {
         // The link reads the live blocks: the ones only a recording asks for are left out.
         var schedule = PollSchedule(polls: rules.livePolls, engine: engine, watched: rules.polls(for: dash))
         XCTAssertEqual(schedule.next().count, rules.livePolls.count)
-        let reads = run(&schedule, 60)
-        XCTAssertEqual(reads.filter { $0 == "2101" }.count, 30)
+        // The engine block takes every other read; the eleven blocks off the screen get
+        // one read a round, so 90 reads reach every one.
+        let reads = run(&schedule, 90)
+        XCTAssertEqual(reads.filter { $0 == "2101" }.count, 45)
         XCTAssertEqual(Set(reads), Set(rules.livePolls.map(\.key)))
     }
 

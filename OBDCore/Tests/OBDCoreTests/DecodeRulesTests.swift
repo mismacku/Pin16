@@ -49,14 +49,71 @@ final class DecodeRulesTests: XCTestCase {
         return blocks
     }
 
+    /// The fields of the misfire block (`21 45`) and the knock block (`21 37`), which the
+    /// captured pass did not read. The owner said to add them on 2026-12-07.
+    let misfireAndKnock = [
+        "misfire_cyl1", "misfire_cyl2", "misfire_cyl3", "misfire_cyl4", "misfire_cyl5", "misfire_cyl6",
+        "misfire_total", "misfire_firings", "knock_learned", "knock_feedback", "fuel_cut",
+    ]
+
     func testBundledRulesLoad() throws {
         let rules = try Rules.bundled()
-        XCTAssertEqual(rules.fields.count, 32)
+        XCTAssertEqual(rules.fields.count, 43)
         XCTAssertEqual(
             rules.polls.map { $0.key },
-            ["2101", "2103", "2104", "2105", "2151", "2125", "2185", "2182", "21AD"]
+            ["2101", "2103", "2104", "2105", "2151", "2125", "2185", "2182", "21AD", "2145", "2137"]
         )
-        XCTAssertEqual(Set(rules.fields.map { $0.name }), Set(expected.keys))
+        XCTAssertEqual(Set(rules.fields.map { $0.name }), Set(expected.keys).union(misfireAndKnock))
+    }
+
+    func testTheMisfireBlockReadsEachCylinderAndTheTotal() throws {
+        let rules = try Rules.bundled()
+        // Made up, in the truck's layout: cylinder 2 has 1, cylinder 5 has 3, the total 4,
+        // and the window's firing count is 0x0190 = 400.
+        let reply: [UInt8] = [0x45, 0x01, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x03, 0x00, 0x04, 0x01, 0x90, 0xA5, 0x00, 0x80]
+        let values = rules.decode(["2145": reply])
+        XCTAssertEqual(values["misfire_cyl1"], 0)
+        XCTAssertEqual(values["misfire_cyl2"], 1)
+        XCTAssertEqual(values["misfire_cyl5"], 3)
+        XCTAssertEqual(values["misfire_cyl6"], 0)
+        XCTAssertEqual(values["misfire_total"], 4)
+        XCTAssertEqual(values["misfire_firings"], 400)
+        XCTAssertEqual(values.count, 8)
+    }
+
+    func testTheKnockBlockReadsTheLearnedValueTheFeedbackAndTheFuelCut() throws {
+        let rules = try Rules.bundled()
+        // Made up: learned 0x82F0 is 23.5 degrees; feedback 0x7F00 is 8 degrees of retard;
+        // byte 18 0xC6 has the decel fuel cut bit (0x02) set.
+        var reply = [UInt8](repeating: 0, count: 19)
+        reply[0] = 0x37
+        reply[5] = 0x82; reply[6] = 0xF0
+        reply[7] = 0x7F; reply[8] = 0x00
+        reply[18] = 0xC6
+        var values = rules.decode(["2137": reply])
+        XCTAssertEqual(try XCTUnwrap(values["knock_learned"]), 23.5, accuracy: 1e-9)
+        XCTAssertEqual(try XCTUnwrap(values["knock_feedback"]), -8, accuracy: 1e-9)
+        XCTAssertEqual(values["fuel_cut"], 1)
+
+        // No retard reads 0; the cut bit clear reads 0 whatever else is in the byte.
+        reply[7] = 0x80; reply[8] = 0x00
+        reply[18] = 0x88
+        values = rules.decode(["2137": reply])
+        XCTAssertEqual(try XCTUnwrap(values["knock_feedback"]), 0, accuracy: 1e-9)
+        XCTAssertEqual(values["fuel_cut"], 0)
+        XCTAssertEqual(values.count, 3)
+    }
+
+    func testTheDemoAnswersTheMisfireAndKnockBlocks() throws {
+        let rules = try Rules.bundled()
+        var blocks: [String: [UInt8]] = [:]
+        for (key, hex) in DemoAdapter.madeUpBlocks {
+            blocks[key] = try XCTUnwrap(DemoAdapter.bytes(fromHex: hex), key)
+        }
+        XCTAssertEqual(blocks["2137"]?.count, 19)
+        let values = rules.decode(blocks)
+        XCTAssertEqual(Set(values.keys), Set(misfireAndKnock))
+        XCTAssertEqual(try XCTUnwrap(values["knock_learned"]), 21, accuracy: 1e-9)
     }
 
     func testAFlagIsOneBitOfAByteItSharesWithOthers() throws {

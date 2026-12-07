@@ -144,7 +144,7 @@ public enum DemoDrive {
     public static func blocks(at seconds: TimeInterval, rules: Rules, tune: Tune = .standard) -> [String: [UInt8]] {
         let values = values(at: seconds, tune: tune)
         var out: [String: [UInt8]] = [:]
-        for (key, hex) in DemoAdapter.capturedBlocks {
+        for (key, hex) in DemoAdapter.capturedBlocks.merging(DemoAdapter.madeUpBlocks, uniquingKeysWith: { (captured: String, _: String) in captured }) {
             guard var reply = DemoAdapter.bytes(fromHex: hex) else { continue }
             var changed = false
             for field in rules.fields where Poll(key: field.poll)?.key == key {
@@ -232,7 +232,7 @@ extension DemoDrive {
             let elapsed = Double(read) / readsPerSecond
             let poll = gather.wanted
             let reply = blocks(at: offset + elapsed, rules: rules, tune: tune)[poll.key]
-                ?? (DemoAdapter.capturedBlocks[poll.key] ?? DemoAdapter.capturedPIDs[poll.key])
+                ?? (DemoAdapter.block(poll.key) ?? DemoAdapter.capturedPIDs[poll.key])
                     .flatMap { DemoAdapter.bytes(fromHex: $0) }
             let asked = started.addingTimeInterval(elapsed)
             if let row = gather.take(reply, asked: asked, captureStarted: started) {
