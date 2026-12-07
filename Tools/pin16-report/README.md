@@ -94,7 +94,9 @@ pin16-report page <recording.csv> [--notes <file>] [--earlier <summary.json> ...
 Writes the recording's report page and prints the path it wrote. The summary is the one
 saved beside the recording if it is current (made by this version of the arithmetic),
 and otherwise is made now with the saved settings, as `summary` would, without being
-saved.
+saved. A saved summary from before misfire counts were kept, of a recording that read the
+misfire monitor, has them filled in from the recording for the page, the rest as saved;
+so does an earlier drive's summary with its recording beside it.
 
 - `--notes`: a plain UTF-8 text file written about the drive, shown on the page.
 - `--earlier`: any number of saved summaries of earlier drives, to compare with. They
