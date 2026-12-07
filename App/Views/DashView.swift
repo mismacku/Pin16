@@ -369,12 +369,13 @@ private struct TachArc: View {
                 .foregroundStyle(DashColor.text(for: level) ?? valueColor(text))
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
-            if diameter >= 220, let limit = GaugeLimits.byField["rpm"] {
-                Text("red zone from " + limit.danger.formatted(.number.precision(.fractionLength(0))))
+            // The dial's numerals are thousands of rpm, as on a car's tachometer.
+            if diameter >= 220 {
+                Text("x1000")
                     .font(.system(size: 12))
                     .foregroundStyle(Look.dim)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                    .accessibilityLabel("Dial marks in thousands of rpm")
             }
         }
         .frame(width: diameter * 0.72)
