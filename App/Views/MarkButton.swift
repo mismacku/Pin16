@@ -18,10 +18,11 @@ extension DashColor {
 struct MarkButton: View {
 
     enum Size {
-        /// Large, for the Dash on a mount: a full-width bar upright, a column's width
-        /// sideways.
+        /// Large, for the Dash on a mount: a full-width bar at the foot of every upright
+        /// page.
         case dash
-        /// Beside Stop on the Log tab.
+        /// Smaller, in a row of other controls: the strip along the bottom of a sideways
+        /// page of the Dash.
         case row
     }
 

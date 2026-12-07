@@ -3,7 +3,8 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
-/// One of the owner's pages: a title and a grid of gauges.
+/// One of the owner's pages: a title and a grid of gauges, with the link's state, the
+/// menu and Mark that every page of the Dash has (`DashPageFrame`).
 ///
 /// A gauge is a number or a graph of its last minute. Tapped, it shows its graph over a
 /// longer span (see `GaugeChartView`).
@@ -14,6 +15,9 @@ import UniformTypeIdentifiers
 /// Every change is one of `PageLayout`'s operations, saved by `PageStore`.
 struct CustomPageView: View {
     let page: CustomPage
+    /// Whether this is the page on screen. A paged view builds the pages beside it
+    /// early; the phone's sensors run only for the one in front.
+    let isFront: Bool
 
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var pages: PageStore
@@ -30,19 +34,67 @@ struct CustomPageView: View {
     /// The value whose graph is showing.
     @State private var charted: Field?
 
-    init(page: CustomPage, startInEditing: Bool = false) {
+    init(page: CustomPage, isFront: Bool = true, startInEditing: Bool = false) {
         self.page = page
+        self.isFront = isFront
         _isEditing = State(initialValue: startInEditing)
     }
 
+    private var isSideways: Bool { verticalSizeClass == .compact }
+
     /// Two units across upright, four sideways. A small gauge takes one, a wide one two.
-    private var columns: Int { verticalSizeClass == .compact ? 4 : 2 }
+    private var columns: Int { isSideways ? 4 : 2 }
 
     /// How far back a graph gauge reaches, and the most points it draws.
     private static let sparklineSeconds: TimeInterval = 60
     private static let sparklinePoints = 120
 
+    /// A gauge of GPS speed, altitude, g or tilt keeps its sensor on while the page is
+    /// in front.
+    private var sensorsNeeded: Set<SensorHub.Sensor> {
+        guard isFront else { return [] }
+        return SensorHub.sensors(for: page.tiles.map { (tile: PageTile) -> String in tile.field })
+    }
+
     var body: some View {
+        DashPageFrame {
+            // The page's own Edit, rename and delete stay on the page.
+            EmptyView()
+        } upright: {
+            content(inset: 20)
+        } sideways: {
+            content(inset: 0)
+        }
+        .onChange(of: isEditing) { _, _ in
+            dragging = nil
+        }
+        .usesPhoneSensors(sensorsNeeded)
+        .sheet(isPresented: $isPicking) {
+            GaugePicker(page: page)
+                .environmentObject(model)
+                .environmentObject(pages)
+        }
+        .sheet(item: $charted) { field in
+            GaugeChartView(field: field)
+                .environmentObject(history)
+        }
+        .alert("Rename page", isPresented: $isRenaming) {
+            TextField("Name", text: $newTitle)
+            Button("Save") {
+                pages.update { $0.renamePage(page.id, to: newTitle) }
+            }
+            Button("Cancel", role: .cancel) { }
+        }
+        .confirmationDialog("Delete \(page.title)?", isPresented: $isDeleting, titleVisibility: .visible) {
+            Button("Delete page", role: .destructive) {
+                pages.update { $0.removePage(page.id) }
+            }
+        }
+    }
+
+    /// The title, the gauges and, while arranging, the ways to change them. `inset` is
+    /// the space at each side: upright the page has none of its own.
+    private func content(inset: CGFloat) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 header
@@ -70,38 +122,11 @@ struct CustomPageView: View {
                         .foregroundStyle(Color.secondary)
                 }
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 8)
+            .padding(.horizontal, inset)
             .padding(.bottom, 24)
         }
         // A gauge let go between two others still counts as dropped.
         .onDrop(of: [UTType.text], delegate: GaugeDrop(target: nil, dragging: $dragging, move: move))
-        .onChange(of: isEditing) { _, _ in
-            dragging = nil
-        }
-        // A gauge of GPS speed, altitude, g or tilt keeps its sensor on while the page shows.
-        .usesPhoneSensors(SensorHub.sensors(for: page.tiles.map { (tile: PageTile) -> String in tile.field }))
-        .sheet(isPresented: $isPicking) {
-            GaugePicker(page: page)
-                .environmentObject(model)
-                .environmentObject(pages)
-        }
-        .sheet(item: $charted) { field in
-            GaugeChartView(field: field)
-                .environmentObject(history)
-        }
-        .alert("Rename page", isPresented: $isRenaming) {
-            TextField("Name", text: $newTitle)
-            Button("Save") {
-                pages.update { $0.renamePage(page.id, to: newTitle) }
-            }
-            Button("Cancel", role: .cancel) { }
-        }
-        .confirmationDialog("Delete \(page.title)?", isPresented: $isDeleting, titleVisibility: .visible) {
-            Button("Delete page", role: .destructive) {
-                pages.update { $0.removePage(page.id) }
-            }
-        }
     }
 
     private func move(_ dragged: UUID, onto target: UUID) {

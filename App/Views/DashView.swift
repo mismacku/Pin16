@@ -7,26 +7,21 @@ import UIKit
 /// (boost, load, throttle), and the three temperatures with how near each is to its
 /// limits.
 ///
-/// Turned sideways on a phone (a dash mount) the arc sits beside the grid and the tab bar
-/// is hidden. Everything else the app decodes is on the Data tab.
-///
-/// While a recording is under way both layouts add a Mark button (`MarkButton`).
+/// Turned sideways on a phone (a dash mount) the arc sits beside the grid. Everything
+/// else the app decodes is on the Data tab. The link's state, the menu and, while a
+/// recording is under way, Mark are those of every page of the Dash (`DashPageFrame`).
 struct DashView: View {
     @EnvironmentObject private var model: AppModel
-    @Environment(\.verticalSizeClass) private var verticalSizeClass
-
-    private var isSideways: Bool { verticalSizeClass == .compact }
 
     var body: some View {
-        Group {
-            if isSideways {
-                sideways
-            } else {
-                upright
-            }
+        DashPageFrame {
+            // The built-in page has no actions of its own.
+            EmptyView()
+        } upright: {
+            upright
+        } sideways: {
+            sideways
         }
-        .background(Look.background.ignoresSafeArea())
-        .toolbar(isSideways ? .hidden : .visible, for: .tabBar)
     }
 
     // MARK: Layouts
@@ -34,74 +29,20 @@ struct DashView: View {
     private var upright: some View {
         ScrollView {
             VStack(spacing: 12) {
-                if model.isConnected {
-                    DashHeader()
-                } else {
-                    LinkCard()
-                }
-
                 TachArc(rpm: model.values["rpm"], text: shown("rpm").value, diameter: 236)
 
                 grid(compact: false)
             }
             .padding(.horizontal, 20)
-            .padding(.top, 4)
             .padding(.bottom, 24)
-        }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            // Pinned below the gauges, at the thumb's end of the screen: the gauges keep
-            // their places and scroll clear of it.
-            if model.recording != nil {
-                MarkButton(size: .dash)
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 8)
-                    .background(Look.background)
-            }
         }
     }
 
     private var sideways: some View {
-        VStack(spacing: 10) {
-            HStack(alignment: .center, spacing: 20) {
-                TachArc(rpm: model.values["rpm"], text: shown("rpm").value, diameter: 228)
-                grid(compact: true)
-            }
-            .frame(maxHeight: .infinity)
-
-            HStack(spacing: 14) {
-                if model.isConnected {
-                    DashStatusLabel()
-                    if let recording = model.recording {
-                        RecordingPill(started: recording.started)
-                    }
-                } else {
-                    DashConnectButtons()
-                }
-                Spacer(minLength: 0)
-                if model.isConnected {
-                    DashMoreMenu()
-                }
-                // Under the right thumb, where it can be found without looking.
-                if model.recording != nil {
-                    MarkButton(size: .row)
-                }
-            }
-            .padding(.leading, 14)
-            .padding(.trailing, model.recording != nil ? 4 : 0)
-            .frame(height: 52)
-            .background(Look.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        HStack(alignment: .center, spacing: 20) {
+            TachArc(rpm: model.values["rpm"], text: shown("rpm").value, diameter: 228)
+            grid(compact: true)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-    }
-
-    /// A cell's height: its title, its figure, and the bar under the figure if it has
-    /// one, with the cell's own padding. Worked out, not guessed, so that a figure is
-    /// never squeezed to fit.
-    private static func cellHeight(figure: CGFloat, bar: CGFloat) -> CGFloat {
-        let title: CGFloat = 14
-        let line = (figure * 1.22).rounded(.up)
-        return title + 8 + line + (bar > 0 ? 4 + bar : 0) + 22
     }
 
     /// The nine cells. `compact` is the sideways form: a little smaller, to fit the
@@ -109,9 +50,9 @@ struct DashView: View {
     private func grid(compact: Bool) -> some View {
         let big: CGFloat = compact ? 32 : 38
         let figure: CGFloat = compact ? 24 : 22
-        let tall = Self.cellHeight(figure: big, bar: 0)
-        let short = Self.cellHeight(figure: figure, bar: FillBar.height)
-        let ranged = Self.cellHeight(figure: figure, bar: RangeBar.height)
+        let tall = DashCellMetrics.height(figure: big, bar: 0)
+        let short = DashCellMetrics.height(figure: figure, bar: FillBar.height)
+        let ranged = DashCellMetrics.height(figure: figure, bar: RangeBar.height)
         return VStack(spacing: compact ? 8 : 12) {
             HStack(spacing: 10) {
                 DashCell(title: "Speed", height: tall) {
@@ -237,9 +178,10 @@ struct DashView: View {
 /// Shown in place of a value the app does not have yet.
 private let noValue = "--"
 
-/// A value in the normal text colour, or the placeholder dimmed.
+/// A value in the normal text colour, or the placeholder dimmed: the Dash's own, or the
+/// one the trip computer and timers use (`DriveFormat.none`).
 private func valueColor(_ text: String) -> Color {
-    text == noValue ? Color(uiColor: .tertiaryLabel) : Color.primary
+    text == noValue || text == DriveFormat.none ? Color(uiColor: .tertiaryLabel) : Color.primary
 }
 
 // MARK: - Engine speed
@@ -384,8 +326,38 @@ private struct TachArc: View {
 
 // MARK: - Cells
 
-/// One cell of the grid: a small title over what it shows, on a card.
-private struct DashCell<Content: View>: View {
+/// The height of a cell, worked out from what it holds.
+enum DashCellMetrics {
+    /// A cell's height: its title, its figure, and the bar under the figure if it has
+    /// one, with the cell's own padding. Worked out, not guessed, so that a figure is
+    /// never squeezed to fit.
+    static func height(figure: CGFloat, bar: CGFloat = 0) -> CGFloat {
+        let title: CGFloat = 14
+        let line = (figure * 1.22).rounded(.up)
+        return title + 8 + line + (bar > 0 ? 4 + bar : 0) + 22
+    }
+}
+
+/// A cell's title, or a column's: small capitals in the quiet colour, as on every cell
+/// of the Dash.
+struct DashCellTitle: View {
+    let text: String
+
+    init(_ text: String) {
+        self.text = text
+    }
+
+    var body: some View {
+        Text(text.uppercased())
+            .font(.system(size: 11, weight: .semibold))
+            .kerning(0.7)
+            .foregroundStyle(Look.dim)
+    }
+}
+
+/// One cell of the grid: a small title over what it shows, on a card. The instrument
+/// pages build their figures from the same cells.
+struct DashCell<Content: View>: View {
     let title: String
     let trailing: String
     let level: GaugeLevel
@@ -412,10 +384,7 @@ private struct DashCell<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 4) {
-                Text(title.uppercased())
-                    .font(.system(size: 11, weight: .semibold))
-                    .kerning(0.7)
-                    .foregroundStyle(Look.dim)
+                DashCellTitle(title)
                     .lineLimit(1)
                 Spacer(minLength: 0)
                 if level != .normal {
@@ -443,7 +412,7 @@ private struct DashCell<Content: View>: View {
 
 /// A cell's number with its unit after it, in figures that do not jump about as they
 /// change. `tint` is a colour that means something (boost, a limit passed).
-private struct CellFigure: View {
+struct CellFigure: View {
     let text: String
     let unit: String
     let size: CGFloat
@@ -593,35 +562,7 @@ private struct RangeBar: View {
     }
 }
 
-// MARK: - Link state
-
-/// The link in one line, while connected. Not connected, the Dash shows `LinkCard`.
-private struct DashStatusLabel: View {
-    @EnvironmentObject private var model: AppModel
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Circle()
-                .fill(model.replaying == nil ? Color.green : Color.orange)
-                .frame(width: 10, height: 10)
-            Text(title)
-                .font(.subheadline.weight(.semibold))
-                .lineLimit(1)
-        }
-        .accessibilityElement(children: .combine)
-    }
-
-    private var title: String {
-        if let name = model.replaying {
-            // A recording played back, which must never be taken for the truck.
-            return "Replay: \(name)"
-        }
-        if case .connected(let demo) = model.link {
-            return demo ? "Demo data" : "Connected"
-        }
-        return "Not connected"
-    }
-}
+// MARK: - Recording
 
 /// "REC 1:42" in red while a recording is under way. `tint` is for the words where they
 /// sit on a tinted pill.
@@ -651,108 +592,5 @@ struct RecordingMark: View {
         let total = max(Int(seconds), 0)
         let minutes = String(format: "%d:%02d", (total / 60) % 60, total % 60)
         return total >= 3600 ? "\(total / 3600):" + String(format: "%02d:%02d", (total / 60) % 60, total % 60) : minutes
-    }
-}
-
-/// The top of the upright Dash while connected: what the app is connected to, how fast
-/// the gauges are refreshing, the recording's clock, and the menu (`DashMoreMenu`).
-private struct DashHeader: View {
-    @EnvironmentObject private var model: AppModel
-
-    var body: some View {
-        HStack(spacing: 8) {
-            DashStatusLabel()
-            if model.updatesPerSecond > 0 {
-                Text(model.updatesPerSecond.formatted(.number.precision(.fractionLength(1))) + "/s")
-                    .font(.footnote)
-                    .monospacedDigit()
-                    .foregroundStyle(Look.dim)
-                    .lineLimit(1)
-                    .accessibilityLabel("\(model.updatesPerSecond.formatted(.number.precision(.fractionLength(1)))) updates a second")
-            }
-            Spacer(minLength: 0)
-            if let recording = model.recording {
-                RecordingPill(started: recording.started)
-            }
-            DashMoreMenu()
-        }
-        .frame(minHeight: 44)
-    }
-}
-
-/// The Dash's menu: the adapter and the voltage at the port as its heading, and
-/// Disconnect, kept here so that a stray touch while driving does not find it.
-private struct DashMoreMenu: View {
-    @EnvironmentObject private var model: AppModel
-
-    private var adapter: String {
-        var parts: [String] = []
-        if !model.adapterName.isEmpty {
-            parts.append(model.adapterName)
-        }
-        if let voltage = model.voltage {
-            parts.append(voltage.formatted(.number.precision(.fractionLength(1))) + " V at the port")
-        }
-        return parts.joined(separator: ", ")
-    }
-
-    var body: some View {
-        Menu {
-            Section {
-                Button(role: .destructive) {
-                    model.disconnect()
-                } label: {
-                    Label("Disconnect", systemImage: "xmark.circle")
-                }
-            } header: {
-                Text(adapter.isEmpty ? "Link" : adapter)
-            }
-        } label: {
-            Image(systemName: "ellipsis")
-                .font(.body.weight(.semibold))
-                .foregroundStyle(Color.secondary)
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
-        }
-        .accessibilityLabel("More")
-    }
-}
-
-/// The recording's clock on a red-tinted pill.
-private struct RecordingPill: View {
-    let started: Date
-
-    var body: some View {
-        RecordingMark(started: started, tint: Look.recordingText)
-            .padding(.horizontal, 10)
-            .frame(height: 28)
-            .background(Look.recordingFill, in: Capsule())
-    }
-}
-
-/// Connect and Demo for the sideways strip, where there is no room for `LinkCard`.
-private struct DashConnectButtons: View {
-    @EnvironmentObject private var model: AppModel
-
-    var body: some View {
-        HStack(spacing: 10) {
-            if case .connecting = model.link {
-                ProgressView()
-                Text("Connecting")
-                    .font(.subheadline)
-                    .foregroundStyle(Color.secondary)
-            } else {
-                Button("Connect") {
-                    model.connect(demo: false)
-                }
-                .buttonStyle(.borderedProminent)
-
-                Button("Demo") {
-                    model.connect(demo: true)
-                }
-                .buttonStyle(.bordered)
-            }
-        }
-        .controlSize(.small)
     }
 }

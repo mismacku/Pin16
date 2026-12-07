@@ -2,60 +2,87 @@ import OBDCore
 import SwiftUI
 import UIKit
 
-/// A friction circle: where the truck's g is now, a fading trace of the last few
-/// seconds, and the largest g each way.
+/// A friction circle as a page of the Dash: where the truck's g is now, a fading trace of
+/// the last few seconds, and the largest g each way since the peaks were last reset.
 ///
 /// The dot moves the way the truck is accelerating: up when speeding up, down when
-/// braking, right in a right-hand turn and left in a left-hand one.
+/// braking, right in a right-hand turn and left in a left-hand one. Zero and Reset peaks
+/// are in the page's ··· menu. The motion sensors run only while the page is in front.
 struct GForceView: View {
     @EnvironmentObject private var sensors: SensorHub
 
+    private let isFront: Bool
+
+    init(isFront: Bool = true) {
+        self.isFront = isFront
+    }
+
+    private var needed: Set<SensorHub.Sensor> {
+        isFront ? [.motion] : []
+    }
+
     var body: some View {
-        ScrollView {
-            VStack(spacing: 16) {
-                if !sensors.isMotionAvailable {
-                    Text("This phone has no motion sensors.")
-                        .font(.callout)
-                        .foregroundStyle(Color.secondary)
-                }
-
-                FrictionCircle(reading: sensors.motion, trace: sensors.trace)
-                    .aspectRatio(1, contentMode: .fit)
-                    .frame(maxWidth: 420)
-
-                PeakGrid(peaks: sensors.peaks)
-
-                if !sensors.isZeroed {
-                    ZeroHint()
-                }
-
-                HStack(spacing: 12) {
-                    Button {
-                        sensors.zero()
-                    } label: {
-                        Text("Zero")
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                    }
-                    .buttonStyle(.bordered)
-
-                    Button {
-                        sensors.resetPeaks()
-                    } label: {
-                        Text("Reset peaks")
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                    }
-                    .buttonStyle(.bordered)
-                }
+        DashPageFrame {
+            Button {
+                sensors.zero()
+            } label: {
+                Label("Zero", systemImage: "scope")
             }
-            .padding()
+            Button {
+                sensors.resetPeaks()
+            } label: {
+                Label("Reset peaks", systemImage: "arrow.counterclockwise")
+            }
+        } upright: {
+            upright
+        } sideways: {
+            sideways
         }
-        .navigationTitle("G-force")
-        .onAppear { sensors.begin(.motion) }
-        .onDisappear { sensors.end(.motion) }
+        .usesPhoneSensors(needed)
+    }
+
+    private var upright: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            DashPageTitle(title: "G-force")
+            circle
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            PeakGrid(peaks: sensors.peaks, figure: 26)
+            hints
+        }
+        .padding(.horizontal, 20)
+        .padding(.bottom, 12)
+    }
+
+    private var sideways: some View {
+        HStack(alignment: .center, spacing: 20) {
+            circle
+            VStack(alignment: .leading, spacing: 10) {
+                PeakGrid(peaks: sensors.peaks, figure: 24)
+                hints
+            }
+            .frame(maxWidth: 380)
+        }
+    }
+
+    private var circle: some View {
+        FrictionCircle(reading: sensors.motion, trace: sensors.trace)
+            .aspectRatio(1, contentMode: .fit)
+    }
+
+    private var hints: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if !sensors.isMotionAvailable {
+                DashNote("This phone has no motion sensors.")
+            }
+            if !sensors.isZeroed {
+                ZeroHint()
+            }
+        }
     }
 }
 
-/// Rings at a quarter, a half, three quarters and one g, the trace and the dot.
+/// Rings at a quarter, a half, three quarters and one g, the trace and the dot, with the
+/// four ways named at the ends of the cross.
 private struct FrictionCircle: View {
     let reading: MotionReading?
     let trace: [GTrace.Point]
@@ -86,21 +113,28 @@ private struct FrictionCircle: View {
             cross.addLine(to: CGPoint(x: center.x + radius, y: center.y))
             cross.move(to: CGPoint(x: center.x, y: center.y - radius))
             cross.addLine(to: CGPoint(x: center.x, y: center.y + radius))
-            context.stroke(cross, with: .color(Color.secondary.opacity(0.4)), lineWidth: 1)
+            context.stroke(cross, with: .color(Look.track), lineWidth: 1)
 
             var labels = context
-            labels.opacity = 0.6
+            labels.opacity = 0.7
             for ring in Self.rings {
                 let r = radius * CGFloat(ring)
                 let rect = CGRect(x: center.x - r, y: center.y - r, width: r * 2, height: r * 2)
                 let weight: CGFloat = ring == 1.0 ? 2 : 1
-                context.stroke(Path(ellipseIn: rect), with: .color(Color.secondary.opacity(0.6)), lineWidth: weight)
+                context.stroke(Path(ellipseIn: rect), with: .color(Look.tick), lineWidth: weight)
+                // On the diagonal, clear of the four ways' names on the cross.
+                let along = r * 0.7071
                 labels.draw(
                     Text(String(format: "%.2g", ring)).font(.caption2),
-                    at: CGPoint(x: center.x + 4, y: center.y - r - 2),
+                    at: CGPoint(x: center.x + along + 2, y: center.y - along - 2),
                     anchor: .bottomLeading
                 )
             }
+
+            labels.draw(Text("Accelerating").font(.caption2), at: CGPoint(x: center.x, y: center.y - radius + 6), anchor: .top)
+            labels.draw(Text("Braking").font(.caption2), at: CGPoint(x: center.x, y: center.y + radius - 6), anchor: .bottom)
+            labels.draw(Text("Left").font(.caption2), at: CGPoint(x: center.x - radius + 6, y: center.y - 4), anchor: .bottomLeading)
+            labels.draw(Text("Right").font(.caption2), at: CGPoint(x: center.x + radius - 6, y: center.y - 4), anchor: .bottomTrailing)
 
             // The trace, fading with age.
             if let newest = trace.last {
@@ -110,14 +144,14 @@ private struct FrictionCircle: View {
                     var segment = Path()
                     segment.move(to: place(gLong: from.gLong, gLat: from.gLat))
                     segment.addLine(to: place(gLong: to.gLong, gLat: to.gLat))
-                    context.stroke(segment, with: .color(Color.accentColor.opacity(0.7 * strength)), lineWidth: 3)
+                    context.stroke(segment, with: .color(Look.accent.opacity(0.7 * strength)), lineWidth: 3)
                 }
             }
 
             if let reading = reading {
                 let dot = place(gLong: reading.gLong, gLat: reading.gLat)
-                let rect = CGRect(x: dot.x - 9, y: dot.y - 9, width: 18, height: 18)
-                context.fill(Path(ellipseIn: rect), with: .color(Color.accentColor))
+                let rect = CGRect(x: dot.x - 10, y: dot.y - 10, width: 20, height: 20)
+                context.fill(Path(ellipseIn: rect), with: .color(Look.accent))
             }
         }
         .accessibilityElement()
@@ -130,53 +164,40 @@ private struct FrictionCircle: View {
     }
 }
 
-/// The largest g each way since the peaks were last reset.
+/// The largest g each way since the peaks were last reset, two cells to a row.
 private struct PeakGrid: View {
     let peaks: GPeaks
+    let figure: CGFloat
+
+    private var height: CGFloat {
+        DashCellMetrics.height(figure: figure)
+    }
 
     var body: some View {
-        Grid(horizontalSpacing: 12, verticalSpacing: 12) {
-            GridRow {
-                PeakTile(title: "Accelerating", value: peaks.accelerating)
-                PeakTile(title: "Braking", value: peaks.braking)
+        VStack(alignment: .leading, spacing: 8) {
+            DashCellTitle("Peaks")
+                .accessibilityAddTraits(.isHeader)
+            HStack(spacing: 10) {
+                cell("Accelerating", peaks.accelerating)
+                cell("Braking", peaks.braking)
             }
-            GridRow {
-                PeakTile(title: "Left", value: peaks.left)
-                PeakTile(title: "Right", value: peaks.right)
+            HStack(spacing: 10) {
+                cell("Left", peaks.left)
+                cell("Right", peaks.right)
             }
         }
     }
-}
 
-private struct PeakTile: View {
-    let title: String
-    let value: Double
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title)
-                .font(.caption)
-                .foregroundStyle(Color.secondary)
-            HStack(alignment: .firstTextBaseline, spacing: 3) {
-                Text(String(format: "%.2f", value))
-                    .font(.title2.monospacedDigit().weight(.semibold))
-                Text("g")
-                    .font(.footnote)
-                    .foregroundStyle(Color.secondary)
-            }
+    private func cell(_ title: String, _ value: Double) -> some View {
+        DashCell(title: title, height: height) {
+            CellFigure(text: String(format: "%.2f", value), unit: "g", size: figure)
         }
-        .padding(10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
     }
 }
 
 /// Said until the owner has zeroed the phone in the truck.
 struct ZeroHint: View {
     var body: some View {
-        Text("Not zeroed yet: the phone is taken to stand upright. Park on level ground with the phone in its cradle and tap Zero.")
-            .font(.footnote)
-            .foregroundStyle(Color.secondary)
-            .multilineTextAlignment(.center)
+        DashNote("Not zeroed yet: the phone is taken to stand upright. Park on level ground with the phone in its mount, then choose Zero from the ··· menu.")
     }
 }
