@@ -84,6 +84,22 @@ final class ReportPageMisfiresTests: XCTestCase {
         XCTAssertFalse(html.contains("Engine speed"), "a value the summary does not have is left out")
     }
 
+    func testGearsLowestFirstAndNoBoostForVacuum() throws {
+        var added = DriveSummary.Misfires.Added(cylinder: 2, count: 1, seconds: 80, since: 70)
+        added.gears = [3, 1, 2]
+        added.loadHighest = 41
+        added.boostHighestPsi = -3.2
+        var html = try XCTUnwrap(section(summary(DriveSummary.Misfires(atStart: 0, atEnd: 1, added: [added]))))
+        XCTAssertTrue(html.contains("<dt>Gears</dt><dd>1st, 2nd, 3rd</dd>"))
+        XCTAssertFalse(html.contains("boost"))
+        added.boostHighestPsi = 0
+        html = try XCTUnwrap(section(summary(DriveSummary.Misfires(atStart: 0, atEnd: 1, added: [added]))))
+        XCTAssertFalse(html.contains("boost"))
+        added.boostHighestPsi = 0.4
+        html = try XCTUnwrap(section(summary(DriveSummary.Misfires(atStart: 0, atEnd: 1, added: [added]))))
+        XCTAssertTrue(html.contains("<dt>Highest boost, estimated</dt><dd>0.4 psi</dd>"))
+    }
+
     func testTheSentence() {
         XCTAssertEqual(ReportPageMisfires.sentence(DriveSummary.Misfires(atStart: 0, atEnd: 0)), "None counted this drive.")
         XCTAssertEqual(ReportPageMisfires.sentence(DriveSummary.Misfires(atStart: 2, atEnd: 2)),

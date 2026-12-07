@@ -122,6 +122,24 @@ enum SummaryFiles {
         return summary
     }
 
+    /// A saved summary with the misfires its recording holds filled in, when it was saved
+    /// before misfires were kept (see `DriveSummary.lacksMisfires`); the rest is as saved,
+    /// made with the owner's own settings. Nothing is written: the saved file is the
+    /// app's, which fills its own in and saves it the next time it opens the recording.
+    static func withMisfires(_ summary: DriveSummary, csv: URL) throws -> DriveSummary {
+        guard summary.lacksMisfires else { return summary }
+        return try summary.fillingInMisfires(csv: csv, rules: try ToolFiles.rules())
+    }
+
+    /// The recording a summary file was saved beside, if it is there: `<name>.csv` for
+    /// `<name>.summary.json`.
+    static func recording(besideSummary url: URL, name: String) -> URL? {
+        let csv = url.deletingLastPathComponent().appendingPathComponent(name + ".csv")
+        guard DriveSummary.url(beside: csv).standardizedFileURL == url.standardizedFileURL,
+              FileManager.default.fileExists(atPath: csv.path) else { return nil }
+        return csv
+    }
+
     /// The pedal readings and fuel correction of the summary saved beside the recording,
     /// even one made by an older version: those are the owner's settings from the phone,
     /// and a summary made again here should keep them. Nil when there is none to read.

@@ -8,8 +8,10 @@ import OBDCore
 /// `<name>.summary.json`, and the list of recordings is read again so the new side file
 /// is part of the recording (and copied with it). A recording opened later that has no
 /// summary, or one made by an older version, gets one the same way the first time it is
-/// asked for. Summaries are kept in memory by recording id once made or read, and
-/// forgotten when their recording leaves the list.
+/// asked for. A saved summary from before misfires were kept, of a recording that read
+/// the misfire monitor, has them filled in from the recording and is saved again; the
+/// rest of it stays as it was made. Summaries are kept in memory by recording id once
+/// made or read, and forgotten when their recording leaves the list.
 ///
 /// With `-samplesummary` every recording shows `DriveSummary.sample` and nothing is
 /// written.
@@ -127,12 +129,21 @@ final class SummaryStore: ObservableObject {
     }
 
     /// The summary saved beside `csv` if it is there and current; otherwise one made now
-    /// and saved. `made` is true when a file was written. Nil when the recording cannot
-    /// be read.
+    /// and saved. A saved one without the misfires its recording holds gets them filled
+    /// in and is saved again: the file is the app's own, and the copy in the owner's
+    /// folder follows because the file here is then newer. `made` is true when a file
+    /// was written. Nil when the recording cannot be read.
     nonisolated static func loadOrMake(csv: URL, rules: Rules, pedal: PedalRange,
                                        fuelCorrection: Double) -> (summary: DriveSummary, made: Bool)? {
         if let saved = DriveSummary.saved(beside: csv) {
-            return (saved, false)
+            guard saved.lacksMisfires,
+                  let filled = try? saved.fillingInMisfires(csv: csv, rules: rules),
+                  filled.misfires != nil else {
+                return (saved, false)
+            }
+            // Shown even if it cannot be saved; it is filled in again the next time.
+            let written = (try? filled.save(beside: csv)) != nil
+            return (filled, written)
         }
         guard let summary = try? DriveSummary.make(csv: csv, rules: rules, pedal: pedal, fuelCorrection: fuelCorrection) else {
             return nil

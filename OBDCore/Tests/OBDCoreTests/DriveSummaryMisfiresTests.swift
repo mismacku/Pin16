@@ -380,4 +380,172 @@ final class DriveSummaryMisfiresTests: XCTestCase {
         XCTAssertEqual(counter?.rises.map(\.sinceRow), [3, 11])
         XCTAssertEqual(counter?.rises.map(\.row), [7, 13])
     }
+
+    // MARK: The all-cylinder count and the cylinders' together
+
+    /// Six rows a second apart at a steady cruise, each misfire block's count in each row.
+    private func rows(_ counts: [[String: Int?]]) -> [MadeRow] {
+        counts.enumerated().map { (index: Int, counts: [String: Int?]) -> MadeRow in
+            MadeRow(t: Double(index), counts: counts, values: cruise(rpm: 1800, kmh: 50, gear: 4))
+        }
+    }
+
+    func testAMisfireBetweenTheTotalsReadAndACylindersInOnePassIsListedOnce() throws {
+        // A whole pass reads the all-cylinder block before the cylinders'. A misfire on
+        // cylinder 2 after the total's read in the fourth pass and before cylinder 2's
+        // shows in cylinder 2's count in that pass and in the total's only in the next.
+        let made = rows([
+            ["06A1": 0, "06A3": 0], [:], [:],
+            ["06A1": 0, "06A3": 1],
+            ["06A1": 1, "06A3": 1], [:],
+        ])
+        let misfires = try XCTUnwrap(summary(try wholePass(made)).misfires)
+        XCTAssertEqual(misfires.added.map(\.cylinder), [2], "one misfire, not also one on no cylinder")
+        XCTAssertEqual(misfires.added.first?.since, 2)
+        XCTAssertEqual(misfires.added.first?.seconds, 3)
+        XCTAssertEqual(misfires.atStart, 0)
+        XCTAssertEqual(misfires.atEnd, 1)
+    }
+
+    func testACylinderCountedAtTheEndThatTheTotalMissedIsInTheHeadline() throws {
+        // The last pass read the total before the misfire and cylinder 3 after it.
+        let made = rows([["06A1": 0, "06A4": 0], [:], [:], ["06A1": 0, "06A4": 1]])
+        let summary = summary(try wholePass(made))
+        let misfires = try XCTUnwrap(summary.misfires)
+        XCTAssertEqual(misfires.atStart, 0)
+        XCTAssertEqual(misfires.atEnd, 1)
+        XCTAssertEqual(misfires.added.map(\.cylinder), [3])
+        // The card, the page's sentence and the comparison say the same.
+        XCTAssertEqual(DriveSummaryCardRows(summary: summary).notes.first?.text, "1 this drive, on cylinder 3")
+        XCTAssertEqual(ReportPageMisfires.sentence(misfires), "1 counted this drive, during the recording.")
+        XCTAssertEqual(ReportPageComparison.Metric.misfires.value(in: summary), 1)
+        XCTAssertTrue(ReportPage.html(summary: summary).contains("<tr><td class=\"dim\">This drive</td><td>0</td><td>0</td><td>1</td><td>0</td><td>0</td><td>0</td><td>1</td></tr>"))
+    }
+
+    func testACylinderCountedAtTheStartThatTheTotalHadNotIsNotCountedBeforeTheRecording() throws {
+        // The first pass read the total before the misfire and cylinder 4 after it.
+        let made = rows([["06A1": 0, "06A5": 1], ["06A1": 1, "06A5": 1], [:], [:]])
+        let summary = summary(try wholePass(made))
+        let misfires = try XCTUnwrap(summary.misfires)
+        XCTAssertEqual(misfires.atStart, 0, "the lower of the two: it was counted after the total's first read")
+        XCTAssertEqual(misfires.atEnd, 1)
+        XCTAssertEqual(misfires.during, 1)
+        XCTAssertEqual(DriveSummaryCardRows(summary: summary).notes.first?.text, "1 this drive, on cylinder 4")
+        XCTAssertEqual(ReportPageMisfires.sentence(misfires), "1 counted this drive, during the recording.")
+        XCTAssertEqual(ReportPageComparison.Metric.misfires.value(in: summary), 1)
+
+        // Only all six cylinders together are a ceiling for the count at the start.
+        let some = try XCTUnwrap(self.summary(try wholePass(rows([["06A1": 2, "06A2": 0], ["06A1": 2, "06A2": 0]]),
+                                                            monitor: ["06A1", "06A2"])).misfires)
+        XCTAssertEqual(some.atStart, 2)
+    }
+
+    // MARK: A count that starts again
+
+    func testACountThatStartsAgainKeepsWhatWasCountedAndCountsWhatCameAfter() throws {
+        // Two misfires on cylinder 5, a stall and restart (the counts go back to 0 and
+        // stay there), then one on cylinder 5 and one on cylinder 6.
+        let made = rows([
+            ["06A1": 0, "06A6": 0, "06A7": 0],
+            ["06A1": 2, "06A6": 2], [:],
+            ["06A1": 0, "06A6": 0], [:],
+            ["06A1": 1, "06A6": 1], [:],
+            ["06A1": 2, "06A7": 1],
+        ])
+        let summary = summary(try wholePass(made))
+        let misfires = try XCTUnwrap(summary.misfires)
+        XCTAssertEqual(misfires.atStart, 0)
+        XCTAssertEqual(misfires.atEnd, 4)
+        XCTAssertEqual(misfires.cylinders.map(\.atEnd), [0, 0, 0, 0, 3, 1])
+        XCTAssertEqual(misfires.added.map(\.cylinder), [5, 5, 6])
+        XCTAssertEqual(misfires.added.map(\.count), [2, 1, 1])
+        XCTAssertEqual(misfires.added.map(\.since), [0, 4, 6])
+        XCTAssertEqual(misfires.added.map(\.seconds), [1, 5, 7])
+        XCTAssertEqual(DriveSummaryCardRows(summary: summary).notes.first?.text, "4 this drive, on cylinders 5 and 6")
+    }
+
+    func testACountThatStartsAgainAboveZeroIsAddedFromTheLastReadBefore() throws {
+        // The first read after the restart already has one misfire in it.
+        let made = rows([
+            ["06A1": 3, "06A2": 3], [:],
+            ["06A1": 1, "06A2": 1], [:],
+            ["06A1": 2, "06A2": 2],
+        ])
+        let misfires = try XCTUnwrap(summary(try wholePass(made)).misfires)
+        XCTAssertEqual(misfires.atStart, 3)
+        XCTAssertEqual(misfires.atEnd, 5)
+        XCTAssertEqual(misfires.added.map(\.cylinder), [1, 1])
+        XCTAssertEqual(misfires.added.map(\.count), [1, 1])
+        // The restart's misfire from the last read before it to the first after; the
+        // next from the read that confirmed the restart.
+        XCTAssertEqual(misfires.added.map(\.since), [1, 3])
+        XCTAssertEqual(misfires.added.map(\.seconds), [2, 4])
+    }
+
+    func testFollowingACountThatStartsAgain() {
+        func read(_ row: Int, _ count: Int) -> DriveSummaryMisfires.Read {
+            DriveSummaryMisfires.Read(row: row, time: Double(row), count: count, average: nil)
+        }
+        // A lone low read is passed over, as before.
+        let lone = DriveSummaryMisfires.follow([read(0, 2), read(1, 0), read(2, 2), read(3, 3)])
+        XCTAssertEqual(lone?.atEnd, 3)
+        XCTAssertEqual(lone?.rises.map(\.count), [1])
+        XCTAssertEqual(lone?.rises.map(\.sinceRow), [2])
+        // So is a low read at the very end, with nothing after it to confirm it.
+        XCTAssertEqual(DriveSummaryMisfires.follow([read(0, 2), read(1, 2), read(2, 0)])?.atEnd, 2)
+        // Confirmed by the next read: kept, and followed from there.
+        let again = DriveSummaryMisfires.follow([read(0, 1), read(1, 3), read(2, 0), read(3, 0), read(4, 2)])
+        XCTAssertEqual(again?.atEnd, 5)
+        XCTAssertEqual(again?.rises.map(\.count), [2, 2])
+        XCTAssertEqual(again?.rises.map(\.sinceRow), [0, 3])
+        // Two low reads where the second is lower still: the second waits for the next.
+        let lower = DriveSummaryMisfires.follow([read(0, 5), read(1, 3), read(2, 1), read(3, 1), read(4, 1)])
+        XCTAssertEqual(lower?.atEnd, 6)
+        XCTAssertEqual(lower?.rises.map(\.count), [1])
+        XCTAssertEqual(lower?.rises.map(\.sinceRow), [0])
+        XCTAssertEqual(lower?.rises.map(\.row), [2])
+    }
+
+    // MARK: Summaries saved before misfires were kept
+
+    func testASummarySavedBeforeMisfiresWereKeptHasThemFilledInAndNothingElseChanged() throws {
+        let counts = rows([["06A1": 1, "06A3": 1], [:], ["06A1": 2, "06A4": 1], [:]])
+        let reading = try wholePass(counts)
+        var saved = summary(reading)
+        let expected = try XCTUnwrap(saved.misfires)
+        XCTAssertFalse(saved.lacksMisfires)
+
+        // As an earlier build saved it, with the owner's settings and a figure to show
+        // that the rest is kept as it is.
+        saved.misfires = nil
+        saved.pedalReleased = 15.5
+        saved.pedalFloored = 77
+        saved.fuelCorrection = 1.06
+        saved.miles = 123.45
+        XCTAssertTrue(saved.lacksMisfires)
+        let filled = saved.fillingInMisfires(from: reading, rules: rules)
+        XCTAssertEqual(filled.misfires, expected)
+        var rest = filled
+        rest.misfires = nil
+        XCTAssertEqual(rest, saved)
+
+        // From the files beside it, as the app and the tool fill it in.
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let csv = folder.appendingPathComponent("drive-0001.csv")
+        try csvLines(reading).joined().write(to: csv, atomically: true, encoding: .utf8)
+        try XCTUnwrap(reading.meta).encoded().write(to: CaptureWriter.sidecar(of: csv))
+        XCTAssertEqual(try saved.fillingInMisfires(csv: csv, rules: rules).misfires, expected)
+    }
+
+    func testOnlyASummaryOfARecordingThatReadTheMonitorLacksMisfires() {
+        var sample = DriveSummary.sample
+        XCTAssertFalse(sample.lacksMisfires)
+        sample.misfires = nil
+        XCTAssertTrue(sample.lacksMisfires)
+        sample.blocks = ["2101", "2103", "0133"]
+        XCTAssertFalse(sample.lacksMisfires, "nothing to fill in from")
+        XCTAssertFalse(DriveSummary(name: "drive-0001", seconds: 10, rows: 10).lacksMisfires)
+    }
 }

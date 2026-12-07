@@ -127,13 +127,16 @@ enum ReportPageMisfires {
             out += ReportPageSections.row("Engine speed", text)
         }
         if !rise.gears.isEmpty {
+            // Lowest first: which gears, not the order they came in.
             out += ReportPageSections.row(rise.gears.count == 1 ? "Gear" : "Gears",
-                                          rise.gears.map { (gear: Int) -> String in M.ordinal(gear) }.joined(separator: ", "))
+                                          rise.gears.sorted().map { (gear: Int) -> String in M.ordinal(gear) }.joined(separator: ", "))
         }
         if let load = rise.loadHighest {
             out += ReportPageSections.row("Highest load", F.value(load, unit: "%"))
         }
-        if let boost = rise.boostHighestPsi {
+        // Only boost itself: a "highest boost" below zero is vacuum, and says less than
+        // the load does.
+        if let boost = rise.boostHighestPsi, boost > 0 {
             out += ReportPageSections.row("Highest boost, estimated", F.value(boost, unit: "psi"))
         }
         return out

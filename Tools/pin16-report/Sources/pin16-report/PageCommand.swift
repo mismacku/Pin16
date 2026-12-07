@@ -9,9 +9,11 @@ enum PageCommand {
         let csv = try ToolFiles.recording(try options.single("recording"))
 
         // The summary made on the phone is the one the owner has already seen, so it is
-        // used as it is when it is current.
-        let summary = try SummaryFiles.current(beside: csv)
-            ?? SummaryFiles.make(csv: csv, pedal: nil, fuelCorrection: nil)
+        // used as it is when it is current, with only its misfires filled in if it was
+        // saved before they were kept.
+        let summary = try SummaryFiles.current(beside: csv).map { (saved: DriveSummary) -> DriveSummary in
+            try SummaryFiles.withMisfires(saved, csv: csv)
+        } ?? SummaryFiles.make(csv: csv, pedal: nil, fuelCorrection: nil)
 
         var notes: String?
         if let path = options.value("--notes") {
@@ -25,11 +27,21 @@ enum PageCommand {
         var earlier: [DriveSummary] = []
         for path in options.all("--earlier") {
             let url = try ToolFiles.existingFile(path, what: "earlier summary")
+            var drive: DriveSummary
             do {
-                earlier.append(try DriveSummary(data: try Data(contentsOf: url)))
+                drive = try DriveSummary(data: try Data(contentsOf: url))
             } catch {
                 throw ToolError(description: "earlier summary \(path) is not a drive summary: \(error)")
             }
+            // One saved before misfires were kept has them filled in from its recording
+            // when that is beside it, so the comparison does not leave it out. Only the
+            // few recordings that read the misfire monitor before then need it, and a
+            // recording that cannot be read leaves the summary as it is.
+            if drive.lacksMisfires, let recording = SummaryFiles.recording(besideSummary: url, name: drive.name),
+               let filled = try? SummaryFiles.withMisfires(drive, csv: recording) {
+                drive = filled
+            }
+            earlier.append(drive)
         }
 
         let out: URL

@@ -386,13 +386,18 @@ public struct DriveSummary: Codable, Equatable, Sendable {
     ///
     /// The engine computer counts misfires from key-on and starts again at 0 at the next,
     /// so a count already above 0 on the recording's first read was counted before the
-    /// recording began. Within a recording a count can only rise: a read lower than the
-    /// one before is a reply that cannot be trusted, and is passed over.
+    /// recording began. A key-on usually ends a recording, but a stall and restart can
+    /// stay inside one: a count that falls and stays down started again, and what was
+    /// counted before is kept. A lone low read is a reply that cannot be trusted, and is
+    /// passed over (see `DriveSummaryMisfires`).
     public struct Misfires: Codable, Equatable, Sendable {
-        /// All cylinders, this driving cycle, on the recording's first read: the misfires
-        /// counted before the recording began.
+        /// All cylinders, on the recording's first reads: the misfires counted before the
+        /// recording began. The lower of the all-cylinder count and the six cylinders'
+        /// together, which are read at different moments.
         public var atStart: Int
-        /// All cylinders, this driving cycle, on the recording's last read.
+        /// All cylinders, on the recording's last reads, with anything counted before the
+        /// count started again within the recording. The higher of the all-cylinder count
+        /// and the cylinders' together.
         public var atEnd: Int
         /// The engine computer's own average count over its last ten driving cycles, all
         /// cylinders, on the last read. Nil when it was not read.
