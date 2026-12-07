@@ -79,6 +79,8 @@ struct CustomPageView: View {
         .onChange(of: isEditing) { _, _ in
             dragging = nil
         }
+        // A gauge of GPS speed, altitude, g or tilt keeps its sensor on while the page shows.
+        .usesPhoneSensors(SensorHub.sensors(for: page.tiles.map { (tile: PageTile) -> String in tile.field }))
         .sheet(isPresented: $isPicking) {
             GaugePicker(page: page)
                 .environmentObject(model)

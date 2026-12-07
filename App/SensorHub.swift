@@ -63,6 +63,22 @@ final class SensorHub: ObservableObject {
         sensorField("roll", unit: "deg", note: "phone motion: positive right side down, from the level set by Zero"),
     ]
 
+    /// The sensors the named values come from: GPS for speed and altitude, motion for
+    /// g and tilt. A screen that lists any of them asks for its sensor while it is shown
+    /// (see `usesPhoneSensors`).
+    static func sensors(for names: [String]) -> Set<Sensor> {
+        var out: Set<Sensor> = []
+        for name in names {
+            if name == "gps_speed" || name == "altitude" {
+                out.insert(.location)
+            }
+            if name == "g_long" || name == "g_lat" || name == "pitch" || name == "roll" {
+                out.insert(.motion)
+            }
+        }
+        return out
+    }
+
     private static let zeroKey = "motionZeroGravity"
     /// Fixes less certain than this, in metres, are written to the file but left off the map.
     private static let mapAccuracyLimit = 50.0

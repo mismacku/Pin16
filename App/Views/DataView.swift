@@ -36,6 +36,11 @@ struct DataView: View {
         let groups = Presentation.grouped(Presentation.listed(model.fields, values: model.values))
         let present: [DataGroup] = groups.map { (entry: GroupedFields) -> DataGroup in entry.group }
         let active: DataGroup? = present.contains(where: { (group: DataGroup) -> Bool in group == filter }) ? filter : nil
+        // The phone's GPS and motion run while their values are listed: all groups, or Phone.
+        let phoneShown = active == nil || active == .phone
+        let phoneSensors: Set<SensorHub.Sensor> = phoneShown
+            ? SensorHub.sensors(for: model.fields.map { (field: Field) -> String in field.name })
+            : []
         let now = Date()
         return NavigationStack {
             ScrollView {
@@ -63,6 +68,7 @@ struct DataView: View {
             }
             .background(Look.background.ignoresSafeArea())
             .navigationTitle("Data")
+            .usesPhoneSensors(phoneSensors)
             .onChange(of: present, initial: true) { (_: [DataGroup], shown: [DataGroup]) in
                 // A group that has gone is not chosen again by itself when it comes back.
                 if let chosen = filter, !shown.contains(chosen) {
