@@ -18,6 +18,7 @@ public enum ReportPage {
             ReportPageSections.tiles(summary),
             ReportPageSections.notes(notes),
             ReportPageSections.comparison(summary, earlier: earlier),
+            ReportPageSections.misfires(summary),
             ReportPageSections.peaks(summary),
             ReportPageSections.traces(summary),
             ReportPageSections.pulls(summary),

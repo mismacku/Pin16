@@ -45,6 +45,16 @@ final class DriveSummaryFormatTests: XCTestCase {
         XCTAssertEqual(DriveSummaryFormat.grouped(999), "999")
     }
 
+    func testListsAndCounts() {
+        XCTAssertEqual(DriveSummaryFormat.list([]), "")
+        XCTAssertEqual(DriveSummaryFormat.list(["2"]), "2")
+        XCTAssertEqual(DriveSummaryFormat.list(["2", "5"]), "2 and 5")
+        XCTAssertEqual(DriveSummaryFormat.list(["1", "2", "6"]), "1, 2 and 6")
+        XCTAssertEqual(DriveSummaryFormat.count(3), "3")
+        XCTAssertEqual(DriveSummaryFormat.count(2.5), "2.5")
+        XCTAssertEqual(DriveSummaryFormat.count(0), "0")
+    }
+
     func testTheSampleSurvivesBeingSavedAndReadBack() throws {
         let sample = DriveSummary.sample
         let back = try DriveSummary(data: sample.encoded())

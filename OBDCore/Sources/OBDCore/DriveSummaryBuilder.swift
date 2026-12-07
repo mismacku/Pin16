@@ -100,8 +100,14 @@ extension DriveSummary {
             series[name] = []
         }
         var throttles: [[String: Double]] = []
+        // What the misfire list says the truck was doing: load, and the gear while the
+        // engine ran. Speed, engine speed and boost come from `series`.
+        var loads: [Double?] = []
+        var runningGears: [Int?] = []
         times.reserveCapacity(rows.count)
         throttles.reserveCapacity(rows.count)
+        loads.reserveCapacity(rows.count)
+        runningGears.reserveCapacity(rows.count)
 
         var trip = TripComputer(started: Date(timeIntervalSinceReferenceDate: 0))
         var trimMap = TrimMap()
@@ -202,6 +208,8 @@ extension DriveSummary {
 
             times.append(time)
             throttles.append(carried["throttle"].map { ["throttle": $0] } ?? [:])
+            loads.append(carried["load"])
+            runningGears.append(running ? carried["gear_commanded"].map { Int($0.rounded()) } : nil)
             let live = ModelledValues.areLive(in: carried)
             for name in watched {
                 var value: Double?
@@ -294,6 +302,12 @@ extension DriveSummary {
 
         // Switches.
         summary.switches = DriveSummarySwitches.scan(reading, rules: rules, reads: FreshReads.count(reading, rules: rules))
+
+        // Misfires.
+        summary.misfires = DriveSummaryMisfires.misfires(in: reading, rules: rules, conditions: .init(
+            speed: series["speed"] ?? [], rpm: series["rpm"] ?? [], load: loads, gear: runningGears,
+            boost: series[BoostEstimate.field.name] ?? []
+        ))
 
         // Traces.
         if let layout = DriveSummaryTraces.layout(seconds: reading.duration) {

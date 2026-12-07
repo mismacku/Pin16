@@ -26,16 +26,65 @@ final class DriveSummaryCardRowsTests: XCTestCase {
 
     func testSampleNotes() {
         let rows = DriveSummaryCardRows(summary: .sample)
-        XCTAssertEqual(rows.notes.map(\.id), ["trims", "pulls", "drive", "slow", "speed"])
+        XCTAssertEqual(rows.notes.map(\.id), ["misfires", "trims", "pulls", "drive", "slow", "speed"])
+        XCTAssertEqual(rows.notes[0].title, "Misfires")
+        XCTAssertEqual(rows.notes[0].text, "3 this drive (1 before recording began), on cylinders 2 and 5")
+        XCTAssertEqual(rows.notes[0].level, .normal)
         let place = TrimMap.rpmText(column: 3) + ", " + TrimMap.loadText(row: 2)
-        XCTAssertEqual(rows.notes[0].text, "Bank 2 long +11.7% at " + place)
-        XCTAssertEqual(rows.notes[0].level, .caution)
-        XCTAssertEqual(rows.notes[1].title, "Pull")
-        XCTAssertEqual(rows.notes[1].text, "1 at full throttle, best estimated boost 6.8 psi")
-        XCTAssertEqual(rows.notes[2].title, "Four-wheel drive")
-        XCTAssertEqual(rows.notes[2].text, "5:03 in 4H, 0:43 in 4L")
-        XCTAssertEqual(rows.notes[3].text, "1:00, 3% of the recording; mostly waiting on the adapter")
-        XCTAssertEqual(rows.notes[4].text, "Reads 5% low against GPS; 15.3 mi by GPS")
+        XCTAssertEqual(rows.notes[1].text, "Bank 2 long +11.7% at " + place)
+        XCTAssertEqual(rows.notes[1].level, .caution)
+        XCTAssertEqual(rows.notes[2].title, "Pull")
+        XCTAssertEqual(rows.notes[2].text, "1 at full throttle, best estimated boost 6.8 psi")
+        XCTAssertEqual(rows.notes[3].title, "Four-wheel drive")
+        XCTAssertEqual(rows.notes[3].text, "5:03 in 4H, 0:43 in 4L")
+        XCTAssertEqual(rows.notes[4].text, "1:00, 3% of the recording; mostly waiting on the adapter")
+        XCTAssertEqual(rows.notes[5].text, "Reads 5% low against GPS; 15.3 mi by GPS")
+    }
+
+    // MARK: Misfires
+
+    private func misfireNote(_ misfires: DriveSummary.Misfires?) -> DriveSummaryCardRows.Note? {
+        var summary = DriveSummary(name: "drive-0001", seconds: 600, rows: 3600)
+        summary.misfires = misfires
+        summary.pulls = [DriveSummary.Pull(start: 10, seconds: 4)]
+        // The misfire note, when there is one, comes before every other.
+        let notes = DriveSummaryCardRows(summary: summary).notes
+        XCTAssertEqual(notes.last?.id, "pulls")
+        XCTAssertEqual(notes.filter { (note: DriveSummaryCardRows.Note) -> Bool in note.id == "misfires" }.count,
+                       notes.first?.id == "misfires" ? 1 : 0)
+        return notes.first?.id == "misfires" ? notes.first : nil
+    }
+
+    private func cylinders(atStart: [Int], atEnd: [Int]) -> [DriveSummary.Misfires.Cylinder] {
+        (1...6).map { (number: Int) -> DriveSummary.Misfires.Cylinder in
+            DriveSummary.Misfires.Cylinder(number: number, atStart: atStart[number - 1], atEnd: atEnd[number - 1])
+        }
+    }
+
+    func testMisfiresCountedOnlyDuringTheRecording() {
+        let misfires = DriveSummary.Misfires(atStart: 0, atEnd: 6,
+                                             cylinders: cylinders(atStart: [0, 0, 0, 0, 0, 0], atEnd: [2, 0, 1, 0, 0, 3]))
+        let note = misfireNote(misfires)
+        XCTAssertEqual(note?.title, "Misfires")
+        XCTAssertEqual(note?.text, "6 this drive, on cylinders 1, 3 and 6")
+        XCTAssertEqual(note?.level, .normal)
+    }
+
+    func testMisfiresSomeOrAllBeforeTheRecordingBegan() {
+        let some = DriveSummary.Misfires(atStart: 2, atEnd: 5,
+                                         cylinders: cylinders(atStart: [0, 0, 0, 2, 0, 0], atEnd: [0, 0, 0, 5, 0, 0]))
+        XCTAssertEqual(misfireNote(some)?.text, "5 this drive (2 before recording began), on cylinder 4")
+        let all = DriveSummary.Misfires(atStart: 2, atEnd: 2,
+                                        cylinders: cylinders(atStart: [1, 0, 0, 0, 1, 0], atEnd: [1, 0, 0, 0, 1, 0]))
+        XCTAssertEqual(misfireNote(all)?.text, "2 this drive (all before recording began), on cylinders 1 and 5")
+        let one = DriveSummary.Misfires(atStart: 1, atEnd: 1)
+        XCTAssertEqual(misfireNote(one)?.text, "1 this drive (before recording began)")
+    }
+
+    func testNoMisfireNoteWithoutACount() {
+        XCTAssertNil(misfireNote(nil))
+        XCTAssertNil(misfireNote(DriveSummary.Misfires(atStart: 0, atEnd: 0,
+                                                       cylinders: cylinders(atStart: [0, 0, 0, 0, 0, 0], atEnd: [0, 0, 0, 0, 0, 0]))))
     }
 
     func testNothingOnTheCardNamesABlockOrAField() {

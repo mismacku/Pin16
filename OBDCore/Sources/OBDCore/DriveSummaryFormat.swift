@@ -90,6 +90,19 @@ public enum DriveSummaryFormat {
         return rpm + ", " + load
     }
 
+    /// Items as they are said in a sentence: "1", "1 and 3", "1, 3, 4 and 5".
+    public static func list(_ items: [String]) -> String {
+        guard let last = items.last else { return "" }
+        guard items.count > 1 else { return last }
+        return items.dropLast().joined(separator: ", ") + " and " + last
+    }
+
+    /// A count, or the middle of several, as a number: "3", or "2.5" between two.
+    public static func count(_ value: Double) -> String {
+        guard value.isFinite else { return none }
+        return value == value.rounded() ? String(format: "%.0f", value) : String(format: "%.1f", value)
+    }
+
     /// A whole number with a comma at each thousand: "5,180".
     public static func grouped(_ value: Double) -> String {
         let whole = Int(value.rounded())

@@ -103,6 +103,9 @@ public struct DriveSummary: Codable, Equatable, Sendable {
     public var switches: [SwitchBit]
     /// A few values across the whole drive, thinned for a small chart.
     public var traces: [Trace]
+    /// What the misfire monitor counted (see `DriveSummaryMisfires`). Nil when the
+    /// recording never read its blocks, or was summarised before this was kept.
+    public var misfires: Misfires?
 
     /// A summary with nothing in it yet but what the recording is called and how long it
     /// is. `DriveSummary.make` fills in the rest.
@@ -142,6 +145,7 @@ public struct DriveSummary: Codable, Equatable, Sendable {
         timing = nil
         switches = []
         traces = []
+        misfires = nil
     }
 
     // MARK: Parts
@@ -378,6 +382,99 @@ public struct DriveSummary: Codable, Equatable, Sendable {
         }
     }
 
+    /// The misfire monitor's counts over one recording, as the engine computer kept them.
+    ///
+    /// The engine computer counts misfires from key-on and starts again at 0 at the next,
+    /// so a count already above 0 on the recording's first read was counted before the
+    /// recording began. Within a recording a count can only rise: a read lower than the
+    /// one before is a reply that cannot be trusted, and is passed over.
+    public struct Misfires: Codable, Equatable, Sendable {
+        /// All cylinders, this driving cycle, on the recording's first read: the misfires
+        /// counted before the recording began.
+        public var atStart: Int
+        /// All cylinders, this driving cycle, on the recording's last read.
+        public var atEnd: Int
+        /// The engine computer's own average count over its last ten driving cycles, all
+        /// cylinders, on the last read. Nil when it was not read.
+        public var tenDriveAverage: Int?
+        /// Cylinders 1 to 6 in order, each one the recording read.
+        public var cylinders: [Cylinder]
+        /// Every rise during the recording, oldest first.
+        public var added: [Added]
+
+        /// The misfires counted while the recording ran.
+        public var during: Int { max(atEnd - atStart, 0) }
+
+        public init(atStart: Int, atEnd: Int, tenDriveAverage: Int? = nil,
+                    cylinders: [Cylinder] = [], added: [Added] = []) {
+            self.atStart = atStart
+            self.atEnd = atEnd
+            self.tenDriveAverage = tenDriveAverage
+            self.cylinders = cylinders
+            self.added = added
+        }
+
+        /// One cylinder's counts, as `Misfires` has them for all of them together.
+        public struct Cylinder: Codable, Equatable, Sendable {
+            /// 1 to 6.
+            public var number: Int
+            public var atStart: Int
+            public var atEnd: Int
+            public var tenDriveAverage: Int?
+
+            /// The misfires counted on it while the recording ran.
+            public var during: Int { max(atEnd - atStart, 0) }
+
+            public init(number: Int, atStart: Int, atEnd: Int, tenDriveAverage: Int? = nil) {
+                self.number = number
+                self.atStart = atStart
+                self.atEnd = atEnd
+                self.tenDriveAverage = tenDriveAverage
+            }
+        }
+
+        /// One rise of a count during the recording, and what the truck was doing while
+        /// it could have happened. A block is read only every few seconds, so a misfire
+        /// is known only to have come between two reads: after `since` and by `seconds`.
+        public struct Added: Codable, Equatable, Sendable {
+            /// 1 to 6, or 0 for a rise seen in the all-cylinder count and in no cylinder's
+            /// (when the cylinders' blocks were not read, say).
+            public var cylinder: Int
+            /// By how many the count rose.
+            public var count: Int
+            /// Seconds into the recording of the read that showed the rise.
+            public var seconds: Double
+            /// Seconds into the recording of the read before it.
+            public var since: Double
+            /// The truck's speed over the time between the two reads.
+            public var mphLowest: Double?
+            public var mphHighest: Double?
+            public var rpmLowest: Double?
+            public var rpmHighest: Double?
+            /// Calculated load, percent.
+            public var loadHighest: Double?
+            /// The commanded gears seen with the engine running, in order, each once.
+            /// Empty when the gear was not recorded.
+            public var gears: [Int]
+            /// Estimated.
+            public var boostHighestPsi: Double?
+
+            public init(cylinder: Int, count: Int, seconds: Double, since: Double) {
+                self.cylinder = cylinder
+                self.count = count
+                self.seconds = seconds
+                self.since = since
+                mphLowest = nil
+                mphHighest = nil
+                rpmLowest = nil
+                rpmHighest = nil
+                loadHighest = nil
+                gears = []
+                boostHighestPsi = nil
+            }
+        }
+    }
+
     // MARK: The file
 
     public init(data: Data) throws {
@@ -417,7 +514,7 @@ extension DriveSummary {
         var summary = DriveSummary(name: "drive-0815", seconds: 1838, rows: 11212)
         summary.started = "2026-11-14T08:15:04.118000-07:00"
         summary.madeBy = "Pin16 1.0 (9) on iPhone, ELM327 adapter over Bluetooth"
-        summary.blocks = ["2101", "2103", "2185", "2125", "2182"]
+        summary.blocks = ["2101", "2103", "2185", "2125", "2182", "06A1", "06A2", "06A3", "06A4", "06A5", "06A6", "06A7"]
         summary.paced = true
         summary.miles = 14.6
         summary.gpsMiles = 15.3
@@ -499,6 +596,26 @@ extension DriveSummary {
         summary.traces = [
             Trace(field: "speed", title: "Speed", unit: "mph", step: 1838.0 / 59, values: speed),
         ]
+        // One misfire on cylinder 2 before the recording began, and two on cylinder 5
+        // during the pull.
+        var duringPull = Misfires.Added(cylinder: 5, count: 2, seconds: 746.1, since: 736.4)
+        duringPull.mphLowest = 30.6
+        duringPull.mphHighest = 66.2
+        duringPull.rpmLowest = 3080
+        duringPull.rpmHighest = 5180
+        duringPull.loadHighest = 100
+        duringPull.gears = [2, 3]
+        duringPull.boostHighestPsi = 6.8
+        summary.misfires = Misfires(
+            atStart: 1,
+            atEnd: 3,
+            tenDriveAverage: 0,
+            cylinders: (1...6).map { (number: Int) -> Misfires.Cylinder in
+                Misfires.Cylinder(number: number, atStart: number == 2 ? 1 : 0,
+                                  atEnd: number == 2 ? 1 : number == 5 ? 2 : 0, tenDriveAverage: 0)
+            },
+            added: [duringPull]
+        )
         return summary
     }
 }

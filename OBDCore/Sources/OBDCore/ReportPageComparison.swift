@@ -16,6 +16,9 @@ enum ReportPageComparison {
         case longTrimBank1
         case longTrimBank2
         case boost
+        /// The misfires the engine computer counted this drive, before the recording
+        /// began included. Only drives whose recording read the misfire monitor have it.
+        case misfires
 
         var title: String {
             switch self {
@@ -26,6 +29,7 @@ enum ReportPageComparison {
             case .longTrimBank1: return "Average long fuel trim, bank 1"
             case .longTrimBank2: return "Average long fuel trim, bank 2"
             case .boost: return "Peak boost, estimated"
+            case .misfires: return "Misfires counted"
             }
         }
 
@@ -48,6 +52,8 @@ enum ReportPageComparison {
             case .boost:
                 value = Self.highest("boost", in: summary)
                     ?? summary.pulls.compactMap { (pull: DriveSummary.Pull) -> Double? in pull.peakBoostPsi }.max()
+            case .misfires:
+                value = summary.misfires.map { (misfires: DriveSummary.Misfires) -> Double in Double(misfires.atEnd) }
             }
             guard let found = value, found.isFinite else { return nil }
             return found
@@ -64,6 +70,8 @@ enum ReportPageComparison {
                 return DriveSummaryFormat.percent(value)
             case .boost:
                 return DriveSummaryFormat.value(value, unit: "psi")
+            case .misfires:
+                return DriveSummaryFormat.count(value)
             }
         }
 

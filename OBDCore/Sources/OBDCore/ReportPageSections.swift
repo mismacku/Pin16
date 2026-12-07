@@ -8,14 +8,15 @@ enum ReportPageSections {
     private typealias F = DriveSummaryFormat
 
     /// The page headings of the parts that are left out when they have nothing to show.
-    static let optionalTitles = ["Notes", "Compared with earlier drives", "Peaks", "Across the drive",
+    static let optionalTitles = ["Notes", "Compared with earlier drives", "Misfires", "Peaks", "Across the drive",
                                  "Pulls", "Fuel trims", "Time", "Switches"]
 
     private static func section(_ title: String, id: String, _ body: String) -> String {
         "<section id=\"" + id + "\">\n<h2>" + title + "</h2>\n" + body + "</section>\n"
     }
 
-    private static func row(_ key: String, _ value: String) -> String {
+    /// One line of a list of names and values. Both must already be escaped.
+    static func row(_ key: String, _ value: String) -> String {
         "<div class=\"row\"><dt>" + key + "</dt><dd>" + value + "</dd></div>\n"
     }
 
@@ -109,7 +110,14 @@ enum ReportPageSections {
         return section("Compared with earlier drives", id: "compared", out)
     }
 
-    // MARK: 5. Peaks
+    // MARK: 5. Misfires
+
+    static func misfires(_ summary: DriveSummary) -> String? {
+        guard let misfires = summary.misfires else { return nil }
+        return section("Misfires", id: "misfires", ReportPageMisfires.body(misfires))
+    }
+
+    // MARK: 6. Peaks
 
     static func badge(_ level: DriveSummary.Level) -> String {
         switch level {
@@ -135,7 +143,7 @@ enum ReportPageSections {
         return section("Peaks", id: "peaks", out + "<p class=\"dim small\">Times are minutes and seconds into the recording.</p>\n")
     }
 
-    // MARK: 6. Across the drive
+    // MARK: 7. Across the drive
 
     static func traces(_ summary: DriveSummary) -> String? {
         let charts = summary.traces.compactMap { (trace: DriveSummary.Trace) -> String? in
@@ -145,7 +153,7 @@ enum ReportPageSections {
         return section("Across the drive", id: "across", charts.joined())
     }
 
-    // MARK: 7. Pulls
+    // MARK: 8. Pulls
 
     static func pulls(_ summary: DriveSummary) -> String? {
         guard !summary.pulls.isEmpty else { return nil }
@@ -188,7 +196,7 @@ enum ReportPageSections {
         return section("Pulls", id: "pulls", out)
     }
 
-    // MARK: 8. Fuel trims
+    // MARK: 9. Fuel trims
 
     static func trims(_ summary: DriveSummary) -> String? {
         let averages = summary.trims.filter { (trim: DriveSummary.Trim) -> Bool in trim.rpm == nil || trim.load == nil }
@@ -217,7 +225,7 @@ enum ReportPageSections {
         return section("Fuel trims", id: "trims", out)
     }
 
-    // MARK: 9. Time
+    // MARK: 10. Time
 
     static func time(_ summary: DriveSummary) -> String? {
         let parts: [(name: String, value: Double?, style: String)] = [
@@ -281,7 +289,7 @@ enum ReportPageSections {
         return section("Time", id: "time", out)
     }
 
-    // MARK: 10. Switches
+    // MARK: 11. Switches
 
     static func switches(_ summary: DriveSummary) -> String? {
         guard !summary.switches.isEmpty else { return nil }
@@ -309,7 +317,7 @@ enum ReportPageSections {
         return section("Switches", id: "switches", out)
     }
 
-    // MARK: 11. How it was recorded
+    // MARK: 12. How it was recorded
 
     static func recording(_ summary: DriveSummary) -> String {
         var out = "<dl>\n"

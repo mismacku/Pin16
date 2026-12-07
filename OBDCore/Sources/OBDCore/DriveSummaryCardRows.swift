@@ -124,6 +124,9 @@ public struct DriveSummaryCardRows: Equatable, Sendable {
 
     private static func notes(of summary: DriveSummary) -> [Note] {
         var out: [Note] = []
+        if let misfires = misfireNote(summary) {
+            out.append(misfires)
+        }
         if let trims = trimNote(summary) {
             out.append(trims)
         }
@@ -140,6 +143,29 @@ public struct DriveSummaryCardRows: Equatable, Sendable {
             out.append(speed)
         }
         return out
+    }
+
+    /// How many misfires the engine computer counted this drive, how many of them before
+    /// the recording began, and on which cylinders. The number is said, not judged, so
+    /// the note has the default level. Nothing when the monitor was not read or counted
+    /// none.
+    private static func misfireNote(_ summary: DriveSummary) -> Note? {
+        guard let misfires = summary.misfires, misfires.atEnd > 0 else { return nil }
+        var text = "\(misfires.atEnd) this drive"
+        if misfires.atStart >= misfires.atEnd {
+            text += misfires.atEnd == 1 ? " (before recording began)" : " (all before recording began)"
+        } else if misfires.atStart > 0 {
+            text += " (\(misfires.atStart) before recording began)"
+        }
+        let numbers = misfires.cylinders.filter { (cylinder: DriveSummary.Misfires.Cylinder) -> Bool in
+            cylinder.atEnd > 0
+        }.map { (cylinder: DriveSummary.Misfires.Cylinder) -> String in
+            "\(cylinder.number)"
+        }
+        if !numbers.isEmpty {
+            text += ", on " + (numbers.count == 1 ? "cylinder " : "cylinders ") + DriveSummaryFormat.list(numbers)
+        }
+        return Note(id: "misfires", title: "Misfires", text: text)
     }
 
     /// The worst place on the fuel trim map, and how many more there are.
