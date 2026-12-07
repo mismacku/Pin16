@@ -8,7 +8,7 @@ import WatchConnectivity
 ///
 /// The watch never talks to the adapter or the truck. Every request arrives here as a
 /// `WatchCommand`; `WatchDesk` decides what it means given where things stand, and this
-/// does what the phone's own buttons do: the Log tab's Record and Stop, and Mark. Any
+/// does what the phone's own buttons do: Record and Stop on the Recordings tab and the Dash, and Mark. Any
 /// message that is not a `WatchCommand` is ignored.
 ///
 /// The watch is also told where things stand without asking (a `WatchStatus` with no
@@ -84,7 +84,7 @@ final class WatchBridge: NSObject, ObservableObject, WCSessionDelegate {
         case .refuse(let why):
             problem = why
         case .startRecording:
-            // As the Log tab's Record sheet does with its name left empty.
+            // As the Recordings tab's Record sheet does with its name left empty.
             do {
                 try model.startRecording(
                     name: "",

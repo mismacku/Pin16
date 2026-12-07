@@ -20,9 +20,12 @@ only the confirmation on the Codes tab can send.
   is how the truck is driving its wheels: 2WD, 4H or 4L. Boost is an
   estimate worked out from airflow, since the engine has no manifold pressure sensor.
   Turn the phone sideways for a dash-mount layout.
-* **Your own pages**: swipe sideways from the Dash. Each page holds the gauges you pick,
-  small or wide, as a number or as a graph of the last minute; tap Edit, then press and
-  drag to arrange them.
+* **Your own pages**: swipe sideways from the Dash. A page holds the gauges you pick,
+  small or wide, as a number or as a graph of the last minute (tap Edit, then press and
+  drag to arrange them), or one of the app's instruments: Trip, Timers, Power, G-force,
+  Inclinometer or Map. **Edit pages** in the Dash's ··· menu adds, removes and reorders
+  them. The ··· menu also starts and stops a recording, and holds the page's own actions
+  (zero the G-force circle, reset the trip, and so on).
 * **Data**: every value the app decodes, in imperial units, grouped (engine, fuel,
   transmission, temperatures, misfires, phone) with a filter along the top and a line of
   each value's last minute beside it. Most come from Toyota's `21 xx` data blocks on the
@@ -30,10 +33,11 @@ only the confirmation on the Codes tab can send.
   when it hears knock) and its learned value, the decel fuel cut, and the misfires
   counted on each cylinder in the last few hundred revolutions. Tap a value for its graph over the last ten minutes, with its lowest
   and highest since you reset them.
-* **Drive**: what the app works out from the engine's values, all of it estimated: fuel
-  flow and economy with a trip computer, engine and wheel power, and 0 to 60 mph,
-  eighth-mile and quarter-mile times. From the phone itself: a G-force circle, pitch and
-  roll, and a map of where the truck went. The settings are here too.
+* **Instruments**: what the app works out from the engine's values, all of it estimated:
+  fuel flow and economy with a trip computer (Trip), engine and wheel power (Power), and
+  0 to 60 mph, eighth-mile and quarter-mile times (Timers). From the phone itself: a
+  G-force circle, pitch and roll (Inclinometer), and a map of where the truck went. Each
+  is a page you add to the Dash.
 * **Pulls**: full-throttle pulls are found in your recordings and each gets a report:
   speed and engine speed through it, peak estimated boost, power and torque, ignition
   advance, fuel trims, the rise in intake air temperature, and the engine speed at each
@@ -53,7 +57,7 @@ only the confirmation on the Codes tab can send.
   fault that is still there sets its code again, and permanent codes stay until the truck
   has checked itself. Also here: which emissions monitors have run, the freeze frame
   kept with a code, and the engine computer's own monitor test results.
-* **Log**: record a drive. You tick what to record by name (engine basics, knock, misfire
+* **Recordings**: record a drive, from this tab or the Dash's ··· menu. You tick what to record by name (engine basics, knock, misfire
   counts and so on). A recording is a CSV with each block's raw reply in it and a
   `.meta.json` beside it. A row is written each time the engine's values are read, about
   seven times a second; fuel trims and timing are read two or three times a second, and
@@ -65,7 +69,7 @@ only the confirmation on the Codes tab can send.
   the Files app. With the settings on, the GPS track and the phone's motion are saved
   beside each recording as `.gps.csv` and `.motion.csv`. Open a recording to see it drawn
   across the drive and to play it back on every screen, as if the truck were driving it
-  again. The raw traffic with the adapter is here too.
+  again. Pulls, fuel trims and fill-ups across all recordings are at the top of the tab.
 * **Drive summary**: when a recording ends, its fixed numbers are worked out and saved
   beside it as `.summary.json`, and shown at the top of the recording's page: distance,
   estimated mpg, time moving, top speed, the highest of each value worth watching with
@@ -73,11 +77,15 @@ only the confirmation on the Codes tab can send.
   engine computer counted, fuel trims out of range, pulls, time in four-wheel drive, slow
   reading, the speedometer against GPS). A summary is in the units the screen shows and
   holds no coordinates.
+* **Settings**: its own tab. The adapter (connection, voltage at the port, connect
+  automatically, the raw traffic with the adapter), the truck (weight, fuel correction,
+  accelerator pedal), limits and alarms, what a recording saves, copies, and the app's
+  version.
 * **Copies**: in Settings, choose a folder once and each finished recording is copied
   there with its side files. Choose a folder in iCloud Drive and the recordings reach
   your other devices by themselves. Nothing in the folder is ever deleted, and files the
   app did not put there are left alone.
-* **Mark**: while recording, a Mark button on the Dash notes the moment, for something
+* **Mark**: while recording, a Mark button on every Dash page notes the moment, for something
   felt or heard. Marks are kept beside the recording as `.marks.csv`, drawn on its
   graphs, and can be jumped to during playback.
 * **Lock Screen and Dynamic Island**: while recording, the recording's clock, the coolant,

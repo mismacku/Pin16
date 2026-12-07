@@ -37,7 +37,7 @@ public enum WatchDesk {
         case answer
         /// Nothing: say where things stand, and why the command was not carried out.
         case refuse(String)
-        /// Start a recording of what is ticked on the phone's Log tab.
+        /// Start a recording of what is ticked on the phone's Recordings tab.
         case startRecording
         case stopRecording
         /// Mark this moment in the recording under way.

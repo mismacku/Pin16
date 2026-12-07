@@ -16,7 +16,7 @@ struct RecordingActivityAttributes: ActivityAttributes {
         var status: LockScreenStatus
     }
 
-    /// The recording's name, as the Log tab lists it.
+    /// The recording's name, as the Recordings tab lists it.
     let name: String
     /// When the recording started.
     let started: Date

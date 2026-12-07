@@ -6,12 +6,12 @@ import OBDCore
 ///
 /// On the truck a line arrives about thirty times a second. While the log lived in the
 /// model, each line made every screen redraw, which is what made scrolling stutter. Here
-/// only the Log tab watches it, and what that tab shows is refreshed a few times a second
-/// rather than on every line, and not at all while paused.
+/// only the adapter traffic page in Settings watches it, and what it shows is refreshed a
+/// few times a second rather than on every line, and not at all while paused.
 @MainActor
 final class LogStore: ObservableObject {
 
-    /// What the Log tab shows, oldest first.
+    /// What the adapter traffic page shows, oldest first.
     @Published private(set) var shown: [ELM327Session.LogEntry] = []
 
     /// While paused the list holds still so it can be read. Lines keep being recorded,
