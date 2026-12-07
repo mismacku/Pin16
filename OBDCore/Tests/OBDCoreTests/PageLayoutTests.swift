@@ -189,8 +189,9 @@ final class PageLayoutTests: XCTestCase {
         let known = Set(try Rules.bundled().addingStandardFields().fields.map(\.name))
             .union([BoostEstimate.field.name])
         let sample = PageLayout.sample
-        XCTAssertEqual(sample.pages.map(\.title), ["Engine", "Transmission", "Trip", "G-force"])
-        XCTAssertEqual(sample.pages.map(\.instrument), [nil, nil, .trip, .gforce])
+        XCTAssertEqual(sample.pages.map(\.title),
+                       ["Engine", "Transmission", "Trip", "Timers", "Power", "G-force", "Inclinometer", "Map"])
+        XCTAssertEqual(sample.pages.compactMap(\.instrument), CustomPage.Instrument.allCases)
         for page in sample.pages where page.isGauges {
             XCTAssertFalse(page.tiles.isEmpty)
             for tile in page.tiles {

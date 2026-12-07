@@ -338,8 +338,9 @@ public struct PageLayout: Codable, Equatable, Sendable {
         layout.addTile(field: "lockup", toPage: transmission)
         layout.addTile(field: "speed", toPage: transmission)
 
-        layout.addInstrumentPage(.trip)
-        layout.addInstrumentPage(.gforce)
+        for instrument in CustomPage.Instrument.allCases {
+            layout.addInstrumentPage(instrument)
+        }
         return layout
     }
 }
