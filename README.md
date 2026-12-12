@@ -15,10 +15,11 @@ only the confirmation on the Codes tab can send.
 ## What it does
 
 * **Dash**: the values watched while driving, large enough to read at a glance: engine
-  speed on an arc, then speed, gear and lock-up, boost, load and throttle, and the three
-  temperatures, each with a bar showing how near it is to its limits. Beside the gear
+  speed on an arc, then speed, gear and lock-up, boost, engine power and torque, and the
+  three temperatures, each with a bar showing how near it is to its limits. Beside the gear
   is how the truck is driving its wheels: 2WD, 4H or 4L. Boost is an
-  estimate worked out from airflow, since the engine has no manifold pressure sensor.
+  estimate worked out from airflow, since the engine has no manifold pressure sensor;
+  power and torque are estimates too, worked out from fuel flow.
   Turn the phone sideways for a dash-mount layout.
 * **Your own pages**: swipe sideways from the Dash. A page holds the gauges you pick,
   small or wide, as a number or as a graph of the last minute (tap Edit, then press and

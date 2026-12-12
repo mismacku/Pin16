@@ -102,10 +102,14 @@ final class AppModel: ObservableObject {
     /// itself; the demo adapter answers at once and is held to the same pace.
     private static let minimumReadSeconds: TimeInterval = 0.07
     /// The values the built-in Dash shows that change quickly. Their blocks get the most
-    /// reads while it is in front (see `PollSchedule`).
+    /// reads while it is in front (see `PollSchedule`). Power and torque are worked out,
+    /// and `watchedPolls` adds what they are worked out from: the engine block and the
+    /// two air-fuel sensors, whose lambda has to be fresh for the fuel behind the figures
+    /// (after the fuel cut on the overrun a stale one would halve them).
     private static let drivingFields: Set<String> = [
-        "rpm", "load", "throttle", "maf", "speed", "gear_bits", "gear_commanded", "lockup",
+        "rpm", "maf", "speed", "gear_bits", "gear_commanded", "lockup",
         "four_wheel_drive", "low_range",
+        PowerEstimate.engineField.name, PowerEstimate.torqueField.name,
     ]
 
     init(sampleDrive: Bool = false, demoDrive: Bool = false) {

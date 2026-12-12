@@ -4,8 +4,8 @@ import UIKit
 
 /// The driving screen: engine speed on an arc, and under it a grid of nine cells, three
 /// to a row. What the truck is doing (speed, gear, lock-up), what the engine is doing
-/// (boost, load, throttle), and the three temperatures with how near each is to its
-/// limits.
+/// (boost, power, torque: all three estimates), and the three temperatures with how near
+/// each is to its limits.
 ///
 /// Turned sideways on a phone (a dash mount) the arc sits beside the grid. Everything
 /// else the app decodes is on the Data tab. The link's state, the menu and, while a
@@ -70,14 +70,17 @@ struct DashView: View {
                     CellFigure(text: boostText, unit: "psi", size: figure, tint: isInBoost ? DashColor.boost : nil)
                     ZeroBar(fraction: boostFraction)
                 }
-                DashCell(title: "Load", height: short) {
-                    CellFigure(text: shown("load").value, unit: "%", size: figure)
-                    FillBar(fraction: percent("load"))
+                DashCell(title: "Power est.", height: short) {
+                    CellFigure(text: shown(Self.power.name).value, unit: Self.power.unit ?? "", size: figure)
+                    FillBar(fraction: share(Self.power.name, of: Self.powerFullScale))
                 }
-                DashCell(title: "Throttle", height: short) {
-                    CellFigure(text: shown("throttle").value, unit: "%", size: figure)
-                    FillBar(fraction: percent("throttle"))
+                DashCell(title: "Torque est.", height: short) {
+                    CellFigure(text: shown(Self.torque.name).value, unit: Self.torque.unit ?? "", size: figure)
+                    FillBar(fraction: share(Self.torque.name, of: Self.torqueFullScale))
                 }
+                // The grid's longest title and unit: on a narrow phone they shrink a
+                // little rather than being cut off.
+                .minimumScaleFactor(0.85)
             }
             HStack(spacing: 10) {
                 temperature("Coolant", "coolant", height: ranged, figure: figure)
@@ -101,6 +104,15 @@ struct DashView: View {
 
     /// The boost bar's reach either side of zero, in psi.
     private static let boostFullScale = 15.0
+
+    /// Power and torque at the engine: the fuel-based estimates the Power page shows
+    /// (see `PowerEstimate`). Neither has a value while the engine is stopped.
+    private static let power = PowerEstimate.engineField
+    private static let torque = PowerEstimate.torqueField
+    /// The tops of their bars, in hp and lb-ft. Scales to read the bars against, not the
+    /// engine's ratings.
+    private static let powerFullScale = 400.0
+    private static let torqueFullScale = 400.0
 
     /// A field as the Data tab shows it, or `noValue` while it has none.
     private func shown(_ name: String) -> (value: String, unit: String) {
@@ -154,9 +166,9 @@ struct DashView: View {
         return RangeScale.position(shown: shownValue, limit: limit)
     }
 
-    /// A percentage field as a fraction of full scale, or 0 while it has no value.
-    private func percent(_ name: String) -> Double {
-        (model.values[name] ?? 0) / 100
+    /// A value as a share of its bar's full scale, or 0 while it has none.
+    private func share(_ name: String, of fullScale: Double) -> Double {
+        (model.values[name] ?? 0) / fullScale
     }
 
     private var range: String {

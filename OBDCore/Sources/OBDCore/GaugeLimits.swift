@@ -178,5 +178,8 @@ public enum SampleDrive {
         "iat": 45,
         // 6.2 psi above atmospheric, in kPa.
         "boost": 42.75,
+        // About what `PowerEstimate` makes of that boost at those revs, in hp and lb-ft.
+        "power": 208,
+        "torque": 206,
     ]
 }

@@ -15,7 +15,8 @@ final class GaugeLimitsTests: XCTestCase {
     }
 
     private func field(_ name: String) throws -> Field {
-        let fields = try Rules.bundled().addingStandardFields().fields + [BoostEstimate.field]
+        let fields = try Rules.bundled().addingStandardFields().fields
+            + [BoostEstimate.field, PowerEstimate.engineField, PowerEstimate.torqueField]
         return try XCTUnwrap(fields.first { $0.name == name }, name)
     }
 
@@ -145,5 +146,11 @@ final class GaugeLimitsTests: XCTestCase {
         XCTAssertEqual(boost.unit, "psi")
         XCTAssertEqual(boost.value, 6.2, accuracy: 0.01)
         XCTAssertEqual(ShiftRange.label(bits: Int(try XCTUnwrap(values["gear_bits"]))), "D")
+
+        // The torque is the power's at the engine speed shown beside it.
+        let power = try XCTUnwrap(values[PowerEstimate.engineField.name])
+        let rpm = try XCTUnwrap(values["rpm"])
+        let torque = try XCTUnwrap(PowerEstimate.torque(horsepower: power, rpm: rpm))
+        XCTAssertEqual(try XCTUnwrap(values[PowerEstimate.torqueField.name]), torque, accuracy: 1)
     }
 }
